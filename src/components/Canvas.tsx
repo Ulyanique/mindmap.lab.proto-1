@@ -1,9 +1,10 @@
 import { memo, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Maximize, Minus, Plus } from "lucide-react";
-import type { LayoutMode, Side } from "../types";
+import type { LayoutMode } from "../types";
 import type { Layout, LNode } from "../lib/layout";
 import { LINE_H } from "../lib/layout";
-import { fitView, pinchView, screenToWorld, zoomViewAt, type Point, type View } from "../features/canvas/viewport";
+import { fitView, zoomViewAt, type View } from "../features/canvas/viewport";
+import { useCanvasGestures, type DropTarget } from "../features/canvas/useCanvasGestures";
 
 export interface CanvasApi {
   fit(): void;
@@ -11,20 +12,6 @@ export interface CanvasApi {
   zoomReset(): void;
 }
 
-export type DropMode = "child" | "before" | "after";
-interface Target {
-  id: string;
-  mode: DropMode;
-  side?: Side;
-}
-interface Drag {
-  id: string;
-  wx: number;
-  wy: number;
-  ox: number;
-  oy: number;
-  target: Target | null;
-}
 interface Props {
   layout: Layout;
   docId: string;
@@ -42,7 +29,7 @@ interface Props {
   onCancel(): void;
   onToggle(id: string): void;
   onAddChild(id: string): void;
-  onMove(id: string, target: Target): void;
+  onMove(id: string, target: DropTarget): void;
 }
 
 interface NodeProps {
@@ -195,20 +182,25 @@ export default function Canvas(props: Props) {
   layoutRef.current = layout;
   const propsRef = useRef(props);
   propsRef.current = props;
-  const [drag, setDrag] = useState<Drag | null>(null);
   const fitMode = useRef(true);
-  const activePointers = useRef(new Map<number, Point>());
-  const gesture = useRef<
-    | { type: "pan"; sx: number; sy: number; vx: number; vy: number }
-    | { type: "node"; id: string; sx: number; sy: number; moved: boolean; ox: number; oy: number }
-    | { type: "pinch"; ids: [number, number]; startView: View; anchor: Point; distance: number }
-    | null
-  >(null);
 
   const setView = (v: View) => {
     viewRef.current = v;
     setViewState(v);
   };
+  const gestures = useCanvasGestures({
+    containerRef: el,
+    layout,
+    layoutMode,
+    viewRef,
+    setView,
+    onManualInteraction: () => {
+      fitMode.current = false;
+    },
+    onSelect: props.onSelect,
+    onMove: props.onMove,
+  });
+  const { drag, isUnder } = gestures;
 
   const stable = useMemo(
     () => ({
@@ -326,157 +318,6 @@ export default function Canvas(props: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const toWorld = (cx: number, cy: number) => {
-    const r = el.current!.getBoundingClientRect();
-    const point = screenToWorld({ x: cx - r.left, y: cy - r.top }, viewRef.current);
-    return { wx: point.x, wy: point.y };
-  };
-
-  const isUnder = (id: string, anc: string) => {
-    const nodes = layoutRef.current.nodes;
-    let cur: LNode | undefined = nodes[id];
-    while (cur) {
-      if (cur.id === anc) return true;
-      cur = cur.parent ? nodes[cur.parent] : undefined;
-    }
-    return false;
-  };
-
-  const findTarget = (wx: number, wy: number, dragId: string): Target | null => {
-    const L = layoutRef.current;
-    for (const id of L.order) {
-      if (isUnder(id, dragId)) continue;
-      const n = L.nodes[id];
-      if (wx < n.x - 6 || wx > n.x + n.w + 6 || wy < n.y - 5 || wy > n.y + n.h + 5) continue;
-      if (n.depth === 0) {
-        return {
-          id,
-          mode: "child",
-          side: layoutMode === "both" && wx < n.x + n.w / 2 ? "l" : "r",
-        };
-      }
-      const rel = (wy - n.y) / n.h;
-      return { id, mode: rel < 0.3 ? "before" : rel > 0.7 ? "after" : "child" };
-    }
-    return null;
-  };
-
-  const onPointerDown = (e: React.PointerEvent) => {
-    if (e.button === 2) return;
-    const target = e.target as HTMLElement;
-    if (target.closest("[data-action]") || target.closest("textarea")) return;
-    const container = e.currentTarget as HTMLElement;
-    const nodeEl = target.closest("[data-node]") as HTMLElement | null;
-    activePointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    try {
-      container.setPointerCapture(e.pointerId);
-    } catch {
-      // Pointer capture is not supported in every embedded browser.
-    }
-
-    if (activePointers.current.size >= 2) {
-      const points = Array.from(activePointers.current.entries()).slice(-2);
-      const rect = container.getBoundingClientRect();
-      const a = points[0][1];
-      const b = points[1][1];
-      const center = { x: (a.x + b.x) / 2 - rect.left, y: (a.y + b.y) / 2 - rect.top };
-      const distance = Math.max(1, Math.hypot(a.x - b.x, a.y - b.y));
-      const startView = viewRef.current;
-      gesture.current = {
-        type: "pinch",
-        ids: [points[0][0], points[1][0]],
-        startView,
-        anchor: screenToWorld(center, startView),
-        distance,
-      };
-      fitMode.current = false;
-      setDrag(null);
-      return;
-    }
-
-    if (nodeEl) {
-      const id = nodeEl.dataset.node!;
-      nodeEl.focus({ preventScroll: true });
-      props.onSelect(id);
-      const { wx, wy } = toWorld(e.clientX, e.clientY);
-      const n = layout.nodes[id];
-      gesture.current = {
-        type: "node",
-        id,
-        sx: e.clientX,
-        sy: e.clientY,
-        moved: false,
-        ox: wx - n.x,
-        oy: wy - n.y,
-      };
-    } else {
-      const v = viewRef.current;
-      gesture.current = { type: "pan", sx: e.clientX, sy: e.clientY, vx: v.x, vy: v.y };
-    }
-  };
-
-  const onPointerMove = (e: React.PointerEvent) => {
-    activePointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    const g = gesture.current;
-    if (!g) return;
-    if (e.pointerType === "mouse" && e.buttons === 0) {
-      activePointers.current.delete(e.pointerId);
-      gesture.current = null;
-      setDrag(null);
-      return;
-    }
-    if (g.type === "pinch") {
-      const a = activePointers.current.get(g.ids[0]);
-      const b = activePointers.current.get(g.ids[1]);
-      if (!a || !b) return;
-      const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-      const center = { x: (a.x + b.x) / 2 - rect.left, y: (a.y + b.y) / 2 - rect.top };
-      const distance = Math.max(1, Math.hypot(a.x - b.x, a.y - b.y));
-      setView(pinchView(g.startView, g.anchor, center, distance / g.distance));
-      return;
-    }
-    if (g.type === "pan") {
-      fitMode.current = false;
-      setView({ ...viewRef.current, x: g.vx + e.clientX - g.sx, y: g.vy + e.clientY - g.sy });
-      return;
-    }
-    if (!g.moved && Math.hypot(e.clientX - g.sx, e.clientY - g.sy) < 5) return;
-    if (layout.nodes[g.id].depth === 0) return;
-    g.moved = true;
-    const { wx, wy } = toWorld(e.clientX, e.clientY);
-    setDrag({ id: g.id, wx, wy, ox: g.ox, oy: g.oy, target: findTarget(wx, wy, g.id) });
-  };
-
-  const onPointerUp = (e: React.PointerEvent) => {
-    const g = gesture.current;
-    activePointers.current.delete(e.pointerId);
-    const container = e.currentTarget as HTMLElement;
-    try {
-      if (container.hasPointerCapture(e.pointerId)) container.releasePointerCapture(e.pointerId);
-    } catch {
-      // Pointer capture may already have been released by the browser.
-    }
-    if (g?.type === "pinch") {
-      const remaining = Array.from(activePointers.current.entries())[0];
-      if (remaining) {
-        gesture.current = {
-          type: "pan",
-          sx: remaining[1].x,
-          sy: remaining[1].y,
-          vx: viewRef.current.x,
-          vy: viewRef.current.y,
-        };
-      } else {
-        gesture.current = null;
-      }
-      setDrag(null);
-      return;
-    }
-    gesture.current = null;
-    if (g?.type === "node" && g.moved && drag?.target) props.onMove(g.id, drag.target);
-    setDrag(null);
-  };
-
   const onClick = (e: React.MouseEvent) => {
     const a = (e.target as HTMLElement).closest("[data-action]") as HTMLElement | null;
     if (!a) return;
@@ -539,10 +380,10 @@ export default function Canvas(props: Props) {
           backgroundPosition: `${view.x}px ${view.y}px`,
           cursor: drag ? "grabbing" : undefined,
         }}
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp}
-        onPointerCancel={onPointerUp}
+        onPointerDown={gestures.onPointerDown}
+        onPointerMove={gestures.onPointerMove}
+        onPointerUp={gestures.onPointerUp}
+        onPointerCancel={gestures.onPointerCancel}
         onClick={onClick}
         onDoubleClick={onDoubleClick}
       >

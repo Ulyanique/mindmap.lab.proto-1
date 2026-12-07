@@ -6,7 +6,7 @@ The current release is a client-only React application. `App.tsx` composes the e
 
 The current document contract is a rooted tree (`MapDoc` with `nodes`, `parent`, and ordered `children`). It supports useful mind-map editing, but it is not yet a general graph model. The product must not silently reinterpret arbitrary cyclic or multi-parent graphs as trees.
 
-Viewport transforms are isolated under `src/features/canvas/viewport.ts`; this module is deliberately pure so mouse, touch, pen, resize, and fit behavior can share the same tested math.
+Viewport transforms are isolated under `src/features/canvas/viewport.ts`; this module is deliberately pure so mouse, touch, pen, resize, and fit behavior can share the same tested math. Pointer capture, pan/pinch state, and node drag/drop now live in `src/features/canvas/useCanvasGestures.ts`, leaving `Canvas.tsx` to compose rendering with the feature hook.
 
 ## Target module boundaries
 

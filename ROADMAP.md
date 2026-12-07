@@ -10,7 +10,8 @@ This roadmap is directional, not a promise that every feature will ship. The pro
 - [x] Refit maps when a still-fit canvas changes size; preserve deliberate zoom and pan.
 - [x] Establish mobile panel behavior, touch targets, pinch zoom, and one-finger canvas navigation.
 - [x] Extract pure viewport transforms into a feature module and document the target architecture.
-- [ ] Continue decomposing the editor shell and move pointer gesture orchestration into a focused feature hook.
+- [x] Move pointer gesture orchestration into a focused canvas feature hook and cover pan/pinch interactions.
+- [ ] Continue decomposing the editor shell into feature-owned interaction and presentation modules.
 
 ## Next — editing that feels native on touch devices
 
