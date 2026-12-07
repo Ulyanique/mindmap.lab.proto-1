@@ -5,7 +5,8 @@ import { cn } from "../utils/cn";
 import { countNodes } from "../lib/tree";
 import { IconBtn, SectionTitle } from "./ui";
 
-const OUTLINE_ROW_HEIGHT = 24;
+const DESKTOP_OUTLINE_ROW_HEIGHT = 24;
+const MOBILE_OUTLINE_ROW_HEIGHT = 44;
 const OUTLINE_OVERSCAN = 8;
 
 interface Props {
@@ -24,9 +25,22 @@ interface Props {
 
 export default function Sidebar(p: Props) {
   const [tab, setTab] = useState<"maps" | "outline">("outline");
+  const [rowHeight, setRowHeight] = useState(() =>
+    window.matchMedia?.("(max-width: 767px)").matches ? MOBILE_OUTLINE_ROW_HEIGHT : DESKTOP_OUTLINE_ROW_HEIGHT,
+  );
   const [outlineScroll, setOutlineScroll] = useState({ top: 0, height: 480 });
   const outlineRef = useRef<HTMLDivElement>(null);
   const outlineViewportRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const media = window.matchMedia?.("(max-width: 767px)");
+    if (!media) return;
+    const updateRowHeight = () =>
+      setRowHeight(media.matches ? MOBILE_OUTLINE_ROW_HEIGHT : DESKTOP_OUTLINE_ROW_HEIGHT);
+    updateRowHeight();
+    media.addEventListener("change", updateRowHeight);
+    return () => media.removeEventListener("change", updateRowHeight);
+  }, []);
 
   useEffect(() => {
     const viewport = outlineViewportRef.current;
@@ -60,10 +74,10 @@ export default function Sidebar(p: Props) {
       return true;
     });
   }, [rows, p.doc]);
-  const firstRow = Math.max(0, Math.floor(outlineScroll.top / OUTLINE_ROW_HEIGHT) - OUTLINE_OVERSCAN);
+  const firstRow = Math.max(0, Math.floor(outlineScroll.top / rowHeight) - OUTLINE_OVERSCAN);
   const lastRow = Math.min(
     visible.length,
-    Math.ceil((outlineScroll.top + outlineScroll.height) / OUTLINE_ROW_HEIGHT) + OUTLINE_OVERSCAN,
+    Math.ceil((outlineScroll.top + outlineScroll.height) / rowHeight) + OUTLINE_OVERSCAN,
   );
   const windowRows = visible.slice(firstRow, lastRow);
 
@@ -73,12 +87,12 @@ export default function Sidebar(p: Props) {
     if (!tree?.contains(document.activeElement) || !viewport) return;
     const selectedIndex = visible.findIndex((row) => row.id === p.selected);
     if (selectedIndex < 0) return;
-    const rowTop = selectedIndex * OUTLINE_ROW_HEIGHT;
+    const rowTop = 4 + selectedIndex * rowHeight;
     const outsideViewport =
       rowTop < viewport.scrollTop ||
-      rowTop + OUTLINE_ROW_HEIGHT > viewport.scrollTop + viewport.clientHeight;
+      rowTop + rowHeight > viewport.scrollTop + viewport.clientHeight;
     if (outsideViewport) {
-      const top = Math.max(0, rowTop - OUTLINE_ROW_HEIGHT);
+      const top = Math.max(0, rowTop - rowHeight);
       viewport.scrollTop = top;
       setOutlineScroll({ top, height: viewport.clientHeight });
       return;
@@ -86,10 +100,10 @@ export default function Sidebar(p: Props) {
     Array.from(tree.querySelectorAll<HTMLElement>("[data-outline-node]")).find(
       (row) => row.dataset.outlineNode === p.selected,
     )?.focus({ preventScroll: true });
-  }, [p.selected, p.doc, firstRow]);
+  }, [p.selected, p.doc, firstRow, rowHeight]);
 
   return (
-    <aside className="flex w-60 shrink-0 flex-col border-r border-line bg-panel">
+    <aside className="flex w-60 shrink-0 flex-col border-r border-line bg-panel max-md:absolute max-md:inset-y-0 max-md:left-0 max-md:z-20 max-md:w-[min(18rem,88vw)] max-md:shadow-xl">
       <div
         role="tablist"
         aria-label="Панели боковой панели"
@@ -163,7 +177,7 @@ export default function Sidebar(p: Props) {
                 <div className="hidden group-hover:flex group-focus-within:flex">
                   <IconBtn
                     title="Дублировать"
-                    className="h-6 w-6"
+                    className="h-10 w-10 sm:h-6 sm:w-6"
                     onClick={() => p.onDuplicate(d.id)}
                   >
                     <Copy size={13} />
@@ -191,7 +205,7 @@ export default function Sidebar(p: Props) {
             role="tree"
             aria-label="Структура карты"
             className="relative py-1"
-            style={{ height: Math.max(OUTLINE_ROW_HEIGHT, visible.length * OUTLINE_ROW_HEIGHT) + 8 }}
+            style={{ height: Math.max(rowHeight, visible.length * rowHeight) + 8 }}
           >
           {windowRows.map(({ id, depth }, windowIndex) => {
             const index = firstRow + windowIndex;
@@ -232,15 +246,15 @@ export default function Sidebar(p: Props) {
                   if (next) p.onSelect(next);
                 }}
                 className={cn(
-                  "flex h-6 cursor-pointer items-center border-l-2 border-transparent pr-2 hover:bg-hover focus-visible:outline focus-visible:outline-1 focus-visible:outline-accent",
+                  "flex cursor-pointer items-center border-l-2 border-transparent pr-2 hover:bg-hover focus-visible:outline focus-visible:outline-1 focus-visible:outline-accent",
                   p.selected === id && "border-accent bg-hover",
                 )}
                 style={{
                   position: "absolute",
-                  top: 4 + index * OUTLINE_ROW_HEIGHT,
+                  top: 4 + index * rowHeight,
                   left: 0,
                   right: 0,
-                  height: OUTLINE_ROW_HEIGHT,
+                  height: rowHeight,
                   paddingLeft: 6 + depth * 12,
                 }}
               >
@@ -250,7 +264,7 @@ export default function Sidebar(p: Props) {
                   aria-expanded={has ? !n.collapsed : undefined}
                   disabled={!has}
                   className={cn(
-                    "mr-0.5 flex h-4 w-4 shrink-0 items-center justify-center text-muted hover:text-fg disabled:invisible",
+                    "mr-0.5 flex h-11 w-11 shrink-0 items-center justify-center text-muted hover:text-fg disabled:invisible md:h-4 md:w-4",
                   )}
                   onClick={(e) => {
                     e.stopPropagation();

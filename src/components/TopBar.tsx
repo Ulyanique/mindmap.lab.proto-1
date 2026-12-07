@@ -72,7 +72,7 @@ export default function TopBar(p: Props) {
   ];
 
   return (
-    <header className="flex h-10 shrink-0 items-center gap-0.5 border-b border-line bg-bg px-2">
+    <header className="flex h-11 shrink-0 touch-pan-x items-center gap-0.5 overflow-x-auto border-b border-line bg-bg px-2 sm:h-10">
       <IconBtn title="Панель карт (Ctrl+B)" active={p.sidebar} onClick={p.onSidebar}>
         <PanelLeft size={15} />
       </IconBtn>
@@ -86,7 +86,7 @@ export default function TopBar(p: Props) {
         onChange={(e) => p.onRename(e.target.value)}
         onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
         spellCheck={false}
-        className="h-7 w-40 min-w-0 border border-transparent bg-transparent px-2 text-[13px] outline-none hover:border-line focus:border-fg sm:w-56"
+        className="h-10 w-24 min-w-0 shrink-0 border border-transparent bg-transparent px-2 text-[13px] outline-none hover:border-line focus:border-fg sm:h-7 sm:w-56"
         aria-label="Название карты"
       />
 
@@ -105,7 +105,7 @@ export default function TopBar(p: Props) {
           title="Две стороны"
           onClick={() => p.onLayout("both")}
           className={cn(
-            "inline-flex h-6 w-7 items-center justify-center text-muted hover:text-fg",
+            "inline-flex h-10 w-10 items-center justify-center text-muted hover:text-fg sm:h-6 sm:w-7",
             p.layout === "both" && "bg-fg text-bg hover:text-bg",
           )}
         >
@@ -115,7 +115,7 @@ export default function TopBar(p: Props) {
           title="Только вправо"
           onClick={() => p.onLayout("right")}
           className={cn(
-            "inline-flex h-6 w-7 items-center justify-center border-l border-line text-muted hover:text-fg",
+            "inline-flex h-10 w-10 items-center justify-center border-l border-line text-muted hover:text-fg sm:h-6 sm:w-7",
             p.layout === "right" && "bg-fg text-bg hover:text-bg",
           )}
         >
@@ -139,7 +139,7 @@ export default function TopBar(p: Props) {
           aria-controls={menu ? "file-actions-panel" : undefined}
           onClick={() => setMenu((m) => !m)}
           className={cn(
-            "inline-flex h-7 items-center gap-1 px-2 font-mono text-[11px] uppercase tracking-wider text-muted hover:bg-hover hover:text-fg",
+            "inline-flex h-11 items-center gap-1 px-2 font-mono text-[11px] uppercase tracking-wider text-muted hover:bg-hover hover:text-fg sm:h-7",
             menu && "bg-hover text-fg",
           )}
         >
@@ -150,7 +150,7 @@ export default function TopBar(p: Props) {
             id="file-actions-panel"
             role="region"
             aria-label="Импорт и экспорт"
-            className="absolute right-0 top-8 z-30 w-52 border border-fg bg-bg py-1"
+            className="absolute right-0 top-8 z-30 w-52 border border-fg bg-bg py-1 max-sm:fixed max-sm:right-2 max-sm:top-12"
           >
             <div className="px-3 pb-1 pt-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-muted">
               Экспорт

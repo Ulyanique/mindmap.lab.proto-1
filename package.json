@@ -1,7 +1,11 @@
 {
-  "name": "react-vite-tailwind",
+  "name": "mindmap-lab",
   "private": true,
-  "version": "0.0.0",
+  "version": "0.1.0",
+  "description": "Local-first mind map editor for organizing ideas and information",
+  "engines": {
+    "node": ">=20.19.0"
+  },
   "type": "module",
   "scripts": {
     "dev": "vite",

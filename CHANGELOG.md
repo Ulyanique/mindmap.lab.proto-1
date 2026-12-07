@@ -1,0 +1,20 @@
+# Changelog
+
+All notable user-visible changes are recorded here. This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+- Responsive viewport fitting that adapts when side panels change the canvas size while preserving deliberate zoom and pan.
+- Two-pointer pinch zoom, single-pointer canvas pan, touch-friendly mobile drawers, and larger touch targets.
+- Architecture, contributor, product roadmap, and CI-template documentation.
+- Pure viewport transform helpers and regression tests.
+
+### Changed
+- Project metadata now identifies the pre-1.0 product version and minimum supported Node runtime.
+
+## [0.1.0] - 2026-12-07
+
+### Added
+- Browser-based mind map editing with multiple maps, keyboard navigation, undo/redo, search, and import/export.
+- Local browser persistence, tree validation, accessible outline navigation, and initial large-map rendering optimizations.

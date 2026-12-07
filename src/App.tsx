@@ -522,6 +522,18 @@ export default function App() {
   const delMap = (id: string) => {
     if (window.confirm(`Удалить карту «${state.docs[id].name}»?`)) dispatch({ type: "remove", id });
   };
+  const toggleSidebar = () =>
+    setPrefs((p) => {
+      const sidebar = !p.sidebar;
+      const isMobile = window.innerWidth < 768;
+      return { ...p, sidebar, ...(isMobile && sidebar ? { inspector: false } : {}) };
+    });
+  const toggleInspector = () =>
+    setPrefs((p) => {
+      const inspector = !p.inspector;
+      const isMobile = window.innerWidth < 768;
+      return { ...p, inspector, ...(isMobile && inspector ? { sidebar: false } : {}) };
+    });
 
   const crumbs = pathTo(doc, selected)
     .map((id) => doc.nodes[id].text.split("\n")[0] || "…")
@@ -548,15 +560,23 @@ export default function App() {
         theme={prefs.theme}
         onTheme={() => setPrefs((p) => ({ ...p, theme: p.theme === "dark" ? "light" : "dark" }))}
         sidebar={prefs.sidebar}
-        onSidebar={() => setPrefs((p) => ({ ...p, sidebar: !p.sidebar }))}
+        onSidebar={toggleSidebar}
         inspector={prefs.inspector}
-        onInspector={() => setPrefs((p) => ({ ...p, inspector: !p.inspector }))}
+        onInspector={toggleInspector}
         onExport={doExport}
         onImport={() => fileInput.current?.click()}
         onHelp={() => setHelp(true)}
       />
 
-      <div className="flex min-h-0 flex-1">
+      <div className="relative flex min-h-0 flex-1">
+        {(prefs.sidebar || prefs.inspector) && (
+          <button
+            type="button"
+            aria-label="Закрыть боковую панель"
+            className="absolute inset-0 z-10 bg-black/40 md:hidden"
+            onClick={() => setPrefs((p) => ({ ...p, sidebar: false, inspector: false }))}
+          />
+        )}
         {prefs.sidebar && (
           <Sidebar
             docs={docsList}
