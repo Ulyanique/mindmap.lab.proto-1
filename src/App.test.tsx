@@ -26,6 +26,7 @@ describe("context-sensitive app actions", () => {
     });
     vi.stubGlobal("cancelAnimationFrame", vi.fn());
     const { container } = render(<App />);
+    expect(screen.getByRole("navigation", { name: "Быстрые действия с узлом" })).toBeTruthy();
     const canvasSurface = container.querySelector<HTMLElement>("[data-canvas-surface]")!;
     fireEvent.contextMenu(canvasSurface, { clientX: 20, clientY: 25, button: 2 });
     expect(screen.getByRole("menuitem", { name: "Вставить как главные ветви" })).toBeTruthy();

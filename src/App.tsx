@@ -6,6 +6,7 @@ import Sidebar from "./components/Sidebar";
 import Inspector from "./components/Inspector";
 import HelpModal from "./components/HelpModal";
 import ContextMenu, { type ContextMenuEntry } from "./components/ContextMenu";
+import MobileActionBar from "./components/MobileActionBar";
 import { COLORS, type LayoutMode, type MapDoc, type Side, type TreeData } from "./types";
 import { initState, persist, reducer } from "./lib/store";
 import {
@@ -812,76 +813,94 @@ export default function App() {
           />
         )}
 
-        <main className="relative min-w-0 flex-1">
-          <Canvas
-            layout={layout}
-            docId={doc.id}
-            layoutMode={doc.layout}
-            selected={selected}
-            editing={edit?.id ?? null}
-            draft={edit?.text ?? ""}
-            matches={matchSet}
-            currentMatch={matchSet ? (matchList[search.idx] ?? null) : null}
-            apiRef={canvasApi}
-            onSelect={setSelected}
-            onEdit={startEdit}
-            onDraft={(text) => editRef.current && setEditBoth({ ...editRef.current, text })}
-            onCommit={commit}
-            onCancel={cancelEdit}
-            onToggle={toggleNode}
-            onAddChild={(id) => addChildAndEdit(id)}
-            onMove={moveTo}
-          />
+        <main className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+          <div className="relative min-h-0 flex-1">
+            <Canvas
+              layout={layout}
+              docId={doc.id}
+              layoutMode={doc.layout}
+              selected={selected}
+              editing={edit?.id ?? null}
+              draft={edit?.text ?? ""}
+              matches={matchSet}
+              currentMatch={matchSet ? (matchList[search.idx] ?? null) : null}
+              apiRef={canvasApi}
+              onSelect={setSelected}
+              onEdit={startEdit}
+              onDraft={(text) => editRef.current && setEditBoth({ ...editRef.current, text })}
+              onCommit={commit}
+              onCancel={cancelEdit}
+              onToggle={toggleNode}
+              onAddChild={(id) => addChildAndEdit(id)}
+              onMove={moveTo}
+            />
 
-          {search.open && (
-            <div
-              role="search"
-              aria-label="Поиск по карте"
-              className="absolute left-1/2 top-3 flex h-8 w-80 -translate-x-1/2 items-center border border-fg bg-bg"
-            >
-              <input
-                autoFocus
-                aria-label="Поиск по узлам и заметкам"
-                value={search.q}
-                onChange={(e) => onSearchInput(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    stepMatch(e.shiftKey ? -1 : 1);
-                  } else if (e.key === "Escape") closeSearch();
-                }}
-                placeholder="Поиск по узлам и заметкам"
-                className="h-full min-w-0 flex-1 bg-transparent px-3 outline-none"
-              />
-              <span className="px-2 font-mono text-[10px] text-muted">
-                {search.q.trim() ? `${matchList.length ? search.idx + 1 : 0}/${matchList.length}` : ""}
-              </span>
-              <button
-                type="button"
-                aria-label="Предыдущее совпадение"
-                onClick={() => stepMatch(-1)}
-                className="flex h-full w-7 items-center justify-center text-muted hover:bg-hover hover:text-fg"
+            {search.open && (
+              <div
+                role="search"
+                aria-label="Поиск по карте"
+                className="absolute left-1/2 top-3 flex h-8 w-80 -translate-x-1/2 items-center border border-fg bg-bg"
               >
-                <ChevronUp size={14} />
-              </button>
-              <button
-                type="button"
-                aria-label="Следующее совпадение"
-                onClick={() => stepMatch(1)}
-                className="flex h-full w-7 items-center justify-center text-muted hover:bg-hover hover:text-fg"
-              >
-                <ChevronDown size={14} />
-              </button>
-              <button
-                type="button"
-                aria-label="Закрыть поиск"
-                onClick={closeSearch}
-                className="flex h-full w-7 items-center justify-center border-l border-line text-muted hover:bg-hover hover:text-fg"
-              >
-                <X size={14} />
-              </button>
-            </div>
-          )}
+                <input
+                  autoFocus
+                  aria-label="Поиск по узлам и заметкам"
+                  value={search.q}
+                  onChange={(e) => onSearchInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      stepMatch(e.shiftKey ? -1 : 1);
+                    } else if (e.key === "Escape") closeSearch();
+                  }}
+                  placeholder="Поиск по узлам и заметкам"
+                  className="h-full min-w-0 flex-1 bg-transparent px-3 outline-none"
+                />
+                <span className="px-2 font-mono text-[10px] text-muted">
+                  {search.q.trim() ? `${matchList.length ? search.idx + 1 : 0}/${matchList.length}` : ""}
+                </span>
+                <button
+                  type="button"
+                  aria-label="Предыдущее совпадение"
+                  onClick={() => stepMatch(-1)}
+                  className="flex h-full w-7 items-center justify-center text-muted hover:bg-hover hover:text-fg"
+                >
+                  <ChevronUp size={14} />
+                </button>
+                <button
+                  type="button"
+                  aria-label="Следующее совпадение"
+                  onClick={() => stepMatch(1)}
+                  className="flex h-full w-7 items-center justify-center text-muted hover:bg-hover hover:text-fg"
+                >
+                  <ChevronDown size={14} />
+                </button>
+                <button
+                  type="button"
+                  aria-label="Закрыть поиск"
+                  onClick={closeSearch}
+                  className="flex h-full w-7 items-center justify-center border-l border-line text-muted hover:bg-hover hover:text-fg"
+                >
+                  <X size={14} />
+                </button>
+              </div>
+            )}
+          </div>
+          <MobileActionBar
+            isRoot={!doc.nodes[selected].parent}
+            hasChildren={doc.nodes[selected].children.length > 0}
+            collapsed={!!doc.nodes[selected].collapsed}
+            isEditing={edit?.id === selected}
+            inspectorOpen={prefs.inspector}
+            onAddChild={() => addChildAndEdit(selected)}
+            onAddSibling={() => addSiblingAndEdit(selected, true)}
+            onEdit={() => startEdit(selected)}
+            onToggle={() => toggleNode(selected)}
+            onInspector={toggleInspector}
+            onMore={(trigger) => {
+              const rect = trigger.getBoundingClientRect();
+              openContextMenu({ kind: "node", id: selected }, rect.left, rect.top - 8, trigger);
+            }}
+          />
         </main>
 
         {prefs.inspector && (

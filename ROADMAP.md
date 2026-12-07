@@ -17,7 +17,8 @@ This roadmap is directional, not a promise that every feature will ship. The pro
 ## Next — editing that feels native on touch devices
 
 - [ ] Test real viewport presets: narrow phone, large phone, tablet portrait/landscape, laptop, and desktop.
-- [ ] Add an intentional mobile action bar and gesture hints; test one-handed common tasks.
+- [x] Add a compact mobile action bar for high-frequency actions that apply to the selected node.
+- [ ] Add gesture hints and test one-handed common tasks on real phone/tablet viewport presets.
 - [ ] Add touch-safe node selection, drag handles, context actions, undo/redo, and keyboard/screen-reader parity.
 - [ ] Add interaction-level regression tests for resize, fit, pan, pinch, and panel transitions.
 

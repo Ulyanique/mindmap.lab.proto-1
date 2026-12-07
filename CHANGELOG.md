@@ -11,6 +11,7 @@ All notable user-visible changes are recorded here. This project follows [Keep a
 - Pure viewport transform helpers and regression tests for resize-fit behavior.
 - A canvas gesture hook for pointer pan, pinch zoom, and node drag/drop, with interaction tests for pan and pinch.
 - A context-sensitive, keyboard-accessible actions menu for nodes, maps, and the canvas, with progressive disclosure and mobile toolbar access.
+- A responsive mobile action bar with only the selected node's applicable high-frequency actions.
 
 ### Changed
 - Project metadata now identifies the pre-1.0 product version and minimum supported Node runtime.

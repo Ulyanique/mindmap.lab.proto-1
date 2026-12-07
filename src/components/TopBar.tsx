@@ -130,7 +130,7 @@ export default function TopBar(p: Props) {
           const rect = actionsRef.current?.getBoundingClientRect();
           if (rect && actionsRef.current) p.onContextActions(rect.left, rect.bottom, actionsRef.current);
         }}
-        className="inline-flex h-11 w-11 shrink-0 items-center justify-center text-muted hover:bg-hover hover:text-fg sm:h-7 sm:w-7"
+        className="hidden h-11 w-11 shrink-0 items-center justify-center text-muted hover:bg-hover hover:text-fg md:inline-flex md:h-7 md:w-7"
       >
         <Ellipsis size={16} />
       </button>
