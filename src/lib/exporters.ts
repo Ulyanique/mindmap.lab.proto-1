@@ -1,7 +1,8 @@
-import type { MapDoc, TreeData } from "../types";
+import type { MapDoc } from "../types";
 import { FONT_FAMILY, LINE_H, type Layout } from "./layout";
 import { parseOutline } from "./outline";
 import { fromTree, uid } from "./tree";
+import { MAX_IMPORT_BYTES, validateMapDoc, validateTreeData } from "./validation";
 
 export const THEMES = {
   light: { bg: "#ffffff", fg: "#0a0a0a", strong: "#404040" },
@@ -32,9 +33,12 @@ export function layoutToSVG(layout: Layout, theme: "light" | "dark") {
   for (const id of layout.order) {
     const n = layout.nodes[id];
     const root = n.depth === 0;
-    const stroke = n.color ?? t.strong;
-    const fill = root ? (n.color ?? t.fg) : t.bg;
-    const txt = root ? (n.color ? "#ffffff" : t.bg) : t.fg;
+    // Layout colors normally come from the palette, but keep SVG output safe even
+    // when callers pass a manually constructed Layout.
+    const safeColor = typeof n.color === "string" && /^#[0-9a-f]{6}$/i.test(n.color) ? n.color : null;
+    const stroke = safeColor ?? t.strong;
+    const fill = root ? (safeColor ?? t.fg) : t.bg;
+    const txt = root ? (safeColor ? "#ffffff" : t.bg) : t.fg;
     parts.push(
       `<rect x="${n.x + ox + 0.5}" y="${n.y + oy + 0.5}" width="${n.w - 1}" height="${n.h - 1}" fill="${fill}" stroke="${stroke}"/>`,
     );
@@ -92,27 +96,31 @@ export function docToJSON(doc: MapDoc) {
 
 /** Разбор файла: JSON карты, JSON-дерево, Markdown или текст */
 export function parseImport(text: string, filename: string): MapDoc {
+  if (new TextEncoder().encode(text).byteLength > MAX_IMPORT_BYTES) {
+    throw new Error("Файл превышает допустимый размер 10 МБ");
+  }
   const base = filename.replace(/\.[^.]+$/, "") || "Импорт";
   const trimmed = text.trim();
   if (trimmed.startsWith("{")) {
-    const j = JSON.parse(trimmed);
-    if (j && j.nodes && j.root && j.nodes[j.root]) {
-      return {
+    const j: unknown = JSON.parse(trimmed);
+    if (j && typeof j === "object" && "nodes" in j && "root" in j) {
+      const record = j as Record<string, unknown>;
+      const candidate = {
+        ...record,
         id: uid(),
-        name: String(j.name ?? base),
-        root: j.root,
-        nodes: j.nodes,
-        layout: j.layout === "right" ? "right" : "both",
+        name: typeof record.name === "string" ? record.name : base,
+        layout: record.layout === "right" ? "right" : "both",
         updated: Date.now(),
       };
+      return validateMapDoc(candidate);
     }
-    if (j && typeof j.text === "string" && Array.isArray(j.children)) {
-      return fromTree(j as TreeData, base);
+    if (j && typeof j === "object" && "text" in j && "children" in j) {
+      return fromTree(validateTreeData(j), base);
     }
     throw new Error("Неизвестный формат JSON");
   }
   const forest = parseOutline(text);
   if (!forest.length) throw new Error("Файл пуст");
-  if (forest.length === 1) return fromTree(forest[0], base);
-  return fromTree({ text: base, children: forest }, base);
+  const tree = forest.length === 1 ? forest[0] : { text: base, children: forest };
+  return fromTree(validateTreeData(tree), base);
 }

@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { X } from "lucide-react";
 import { Kbd } from "./ui";
 
@@ -24,6 +24,8 @@ const GROUPS: { title: string; rows: [string[], string][] }[] = [
     rows: [
       [["↑", "↓", "←", "→"], "Переход между узлами"],
       [["Home"], "К центральному узлу"],
+      [["Shift", "F10"], "Контекстные действия выбранного объекта"],
+      [["ПКМ"], "Контекстное меню узла, карты или холста"],
       [["Ctrl", "F"], "Поиск по карте"],
       [["Ctrl", "0"], "Вписать в экран"],
       [["Ctrl", "+/−"], "Масштаб"],
@@ -52,26 +54,65 @@ const GROUPS: { title: string; rows: [string[], string][] }[] = [
     ],
   },
   {
-    title: "Мышь",
+    title: "Мышь и сенсорный экран",
     rows: [
       [["Перетащить"], "Узел на узел — сменить родителя"],
       [["Перетащить"], "На верх/низ узла — вставить рядом"],
       [["Перетащить"], "На левую/правую половину центра — выбрать сторону"],
+      [["1 палец"], "Перетащить фон — панорамировать карту"],
+      [["1 палец"], "Перетащить узел — переместить ветку"],
+      [["2 пальца"], "Щипок — масштабировать, сдвиг — панорамировать"],
     ],
   },
 ];
 
 export default function HelpModal({ onClose }: { onClose(): void }) {
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
   useEffect(() => {
-    const h = (e: KeyboardEvent) => {
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const dialog = dialogRef.current;
+    const focusable = () =>
+      Array.from(
+        dialog?.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), a[href], input:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ) ?? [],
+      );
+    focusable()[0]?.focus();
+
+    const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape" || e.key === "?") {
         e.preventDefault();
-        onClose();
+        onCloseRef.current();
+        return;
+      }
+      if (e.key !== "Tab") return;
+      const items = focusable();
+      if (!items.length) {
+        e.preventDefault();
+        return;
+      }
+      if (!dialog?.contains(document.activeElement)) {
+        e.preventDefault();
+        items[0].focus();
+        return;
+      }
+      if (e.shiftKey && document.activeElement === items[0]) {
+        e.preventDefault();
+        items[items.length - 1].focus();
+      } else if (!e.shiftKey && document.activeElement === items[items.length - 1]) {
+        e.preventDefault();
+        items[0].focus();
       }
     };
-    window.addEventListener("keydown", h);
-    return () => window.removeEventListener("keydown", h);
-  }, [onClose]);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      previous?.focus();
+    };
+  }, []);
 
   return (
     <div
@@ -79,14 +120,20 @@ export default function HelpModal({ onClose }: { onClose(): void }) {
       onMouseDown={onClose}
     >
       <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="help-dialog-title"
         className="flex max-h-full w-full max-w-3xl flex-col border border-fg bg-bg"
         onMouseDown={(e) => e.stopPropagation()}
       >
         <div className="flex h-10 shrink-0 items-center justify-between border-b border-line pl-4 pr-1">
-          <span className="font-mono text-[11px] uppercase tracking-[0.18em]">
+          <h2 id="help-dialog-title" className="font-mono text-[11px] uppercase tracking-[0.18em]">
             Горячие клавиши
-          </span>
+          </h2>
           <button
+            type="button"
+            aria-label="Закрыть справку"
             onClick={onClose}
             className="flex h-8 w-8 items-center justify-center text-muted hover:bg-hover hover:text-fg"
           >

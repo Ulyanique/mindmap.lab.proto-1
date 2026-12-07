@@ -1,5 +1,6 @@
 import type { MapDoc } from "../types";
 import { createDoc, fromTree } from "./tree";
+import { validateMapDoc } from "./validation";
 
 export interface State {
   docs: Record<string, MapDoc>;
@@ -76,16 +77,46 @@ function sample(): MapDoc {
 }
 
 export function initState(): State {
+  let raw: string | null = null;
   try {
-    const raw = localStorage.getItem(KEY);
+    raw = localStorage.getItem(KEY);
     if (raw) {
-      const p = JSON.parse(raw);
-      if (p && p.docs && p.order?.length && p.docs[p.activeId]) {
-        return { docs: p.docs, order: p.order, activeId: p.activeId, past: [], future: [], lastKey: null };
+      const saved: unknown = JSON.parse(raw);
+      if (saved && typeof saved === "object" && "docs" in saved && "order" in saved && "activeId" in saved) {
+        const record = saved as Record<string, unknown>;
+        if (!record.docs || typeof record.docs !== "object" || Array.isArray(record.docs)) {
+          throw new Error("Некорректный список карт");
+        }
+        if (!Array.isArray(record.order) || !record.order.length || !record.order.every((id) => typeof id === "string")) {
+          throw new Error("Некорректный порядок карт");
+        }
+        const storedDocs = record.docs as Record<string, unknown>;
+        const order = record.order as string[];
+        if (new Set(order).size !== order.length || order.length !== Object.keys(storedDocs).length) {
+          throw new Error("Список карт не соответствует порядку");
+        }
+        const docs: Record<string, MapDoc> = {};
+        for (const mapId of order) {
+          const doc = validateMapDoc(storedDocs[mapId]);
+          if (doc.id !== mapId) throw new Error("Идентификатор карты не совпадает с ключом");
+          docs[mapId] = doc;
+        }
+        if (typeof record.activeId !== "string" || !docs[record.activeId]) {
+          throw new Error("Не найдена активная карта");
+        }
+        return { docs, order, activeId: record.activeId, past: [], future: [], lastKey: null };
       }
+      throw new Error("Неизвестный формат сохранённых данных");
     }
   } catch {
-    /* повреждённые данные — начинаем заново */
+    // Оставляем исходный снимок для ручного восстановления, если локальное хранилище позволяет.
+    if (raw) {
+      try {
+        localStorage.setItem(`${KEY}:backup`, raw);
+      } catch {
+        /* хранилище может быть недоступно или заполнено */
+      }
+    }
   }
   const d = sample();
   return { docs: { [d.id]: d }, order: [d.id], activeId: d.id, past: [], future: [], lastKey: null };

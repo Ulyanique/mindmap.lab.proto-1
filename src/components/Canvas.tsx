@@ -1,33 +1,15 @@
 import { memo, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Maximize, Minus, Plus } from "lucide-react";
-import type { LayoutMode, Side } from "../types";
+import type { LayoutMode } from "../types";
 import type { Layout, LNode } from "../lib/layout";
 import { LINE_H } from "../lib/layout";
+import { fitView, zoomViewAt, type View } from "../features/canvas/viewport";
+import { useCanvasGestures, type DropTarget } from "../features/canvas/useCanvasGestures";
 
 export interface CanvasApi {
   fit(): void;
   zoomBy(f: number): void;
   zoomReset(): void;
-}
-
-export type DropMode = "child" | "before" | "after";
-interface Target {
-  id: string;
-  mode: DropMode;
-  side?: Side;
-}
-interface Drag {
-  id: string;
-  wx: number;
-  wy: number;
-  ox: number;
-  oy: number;
-  target: Target | null;
-}
-interface View {
-  x: number;
-  y: number;
-  k: number;
 }
 
 interface Props {
@@ -47,10 +29,8 @@ interface Props {
   onCancel(): void;
   onToggle(id: string): void;
   onAddChild(id: string): void;
-  onMove(id: string, target: Target): void;
+  onMove(id: string, target: DropTarget): void;
 }
-
-const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
 interface NodeProps {
   ln: LNode;
@@ -86,6 +66,12 @@ const NodeView = memo(function NodeView({
   return (
     <div
       data-node={ln.id}
+      role="treeitem"
+      aria-label={ln.lines.join(" ") || "Пустой узел"}
+      aria-level={ln.depth + 1}
+      aria-selected={selected}
+      aria-expanded={ln.hasChildren ? !ln.collapsed : undefined}
+      tabIndex={selected ? 0 : -1}
       className="absolute box-border cursor-default select-none border"
       style={{
         left: ln.x,
@@ -113,6 +99,7 @@ const NodeView = memo(function NodeView({
       {editing ? (
         <textarea
           autoFocus
+          aria-label={`Текст узла: ${ln.lines.join(" ") || "Пустой узел"}`}
           value={text}
           spellCheck={false}
           onChange={(e) => stable.draft(e.target.value)}
@@ -160,8 +147,9 @@ const NodeView = memo(function NodeView({
           data-action="toggle"
           data-for={ln.id}
           title="Развернуть"
-          className="absolute top-1/2 -translate-y-1/2 border bg-bg px-1 font-mono text-[10px] leading-4 text-fg hover:bg-hover"
-          style={{ ...outerPos, borderColor: border, minWidth: 18, height: 18, fontWeight: 400 }}
+          aria-label={`Развернуть ветку, скрыто узлов: ${ln.hiddenCount}`}
+          className="absolute top-1/2 h-11 min-w-11 -translate-y-1/2 border bg-bg px-1 font-mono text-[10px] leading-4 text-fg hover:bg-hover md:h-[18px] md:min-w-[18px]"
+          style={{ ...outerPos, borderColor: border, fontWeight: 400 }}
         >
           {ln.hiddenCount}
         </button>
@@ -172,8 +160,9 @@ const NodeView = memo(function NodeView({
           data-action="add"
           data-for={ln.id}
           title="Добавить дочерний узел (Tab)"
-          className="absolute top-1/2 flex -translate-y-1/2 items-center justify-center border border-accent bg-bg text-accent hover:bg-accent hover:text-bg"
-          style={{ ...outerPos, width: 16, height: 16 }}
+          aria-label="Добавить дочерний узел"
+          className="absolute top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center border border-accent bg-bg text-accent hover:bg-accent hover:text-bg md:h-4 md:w-4"
+          style={outerPos}
         >
           <Plus size={11} strokeWidth={2} />
         </button>
@@ -187,22 +176,31 @@ export default function Canvas(props: Props) {
     props;
   const el = useRef<HTMLDivElement>(null);
   const [view, setViewState] = useState<View>({ x: 0, y: 0, k: 1 });
+  const [viewport, setViewport] = useState({ width: 0, height: 0 });
   const viewRef = useRef(view);
   const layoutRef = useRef(layout);
   layoutRef.current = layout;
   const propsRef = useRef(props);
   propsRef.current = props;
-  const [drag, setDrag] = useState<Drag | null>(null);
-  const gesture = useRef<
-    | { type: "pan"; sx: number; sy: number; vx: number; vy: number }
-    | { type: "node"; id: string; sx: number; sy: number; moved: boolean; ox: number; oy: number }
-    | null
-  >(null);
+  const fitMode = useRef(true);
 
   const setView = (v: View) => {
     viewRef.current = v;
     setViewState(v);
   };
+  const gestures = useCanvasGestures({
+    containerRef: el,
+    layout,
+    layoutMode,
+    viewRef,
+    setView,
+    onManualInteraction: () => {
+      fitMode.current = false;
+    },
+    onSelect: props.onSelect,
+    onMove: props.onMove,
+  });
+  const { drag, isUnder } = gestures;
 
   const stable = useMemo(
     () => ({
@@ -214,27 +212,37 @@ export default function Canvas(props: Props) {
   );
 
   const zoomAt = (factor: number, cx: number, cy: number) => {
-    const v = viewRef.current;
-    const k = clamp(v.k * factor, 0.1, 3);
-    const r = k / v.k;
-    setView({ k, x: cx - (cx - v.x) * r, y: cy - (cy - v.y) * r });
+    fitMode.current = false;
+    setView(zoomViewAt(viewRef.current, factor, { x: cx, y: cy }));
   };
 
   const fit = () => {
-    const c = el.current;
-    if (!c) return;
-    const r = c.getBoundingClientRect();
-    const b = layoutRef.current.bounds;
-    const bw = Math.max(1, b.maxX - b.minX);
-    const bh = Math.max(1, b.maxY - b.minY);
-    const pad = 64;
-    const k = clamp(Math.min((r.width - pad * 2) / bw, (r.height - pad * 2) / bh), 0.15, 1.2);
-    setView({
-      k,
-      x: r.width / 2 - (b.minX + bw / 2) * k,
-      y: r.height / 2 - (b.minY + bh / 2) * k,
-    });
+    const container = el.current;
+    if (!container) return;
+    const { width, height } = container.getBoundingClientRect();
+    fitMode.current = true;
+    setView(fitView(layoutRef.current.bounds, { width, height }));
   };
+
+  useEffect(() => {
+    const container = el.current;
+    if (!container) return;
+    let frame = 0;
+    const observer = new ResizeObserver(([entry]) => {
+      setViewport({ width: entry.contentRect.width, height: entry.contentRect.height });
+      if (fitMode.current) {
+        cancelAnimationFrame(frame);
+        frame = requestAnimationFrame(fit);
+      }
+    });
+    observer.observe(container);
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+    };
+    // fit uses refs and stable state setters; observe the mounted canvas once.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     apiRef.current = {
@@ -261,6 +269,12 @@ export default function Canvas(props: Props) {
     const n = layout.nodes[selected];
     const c = el.current;
     if (!n || !c) return;
+    const active = document.activeElement;
+    if (active && c.contains(active) && !(active instanceof HTMLTextAreaElement)) {
+      Array.from(c.querySelectorAll<HTMLElement>("[data-node]")).find(
+        (item) => item.dataset.node === selected,
+      )?.focus({ preventScroll: true });
+    }
     const r = c.getBoundingClientRect();
     const v = viewRef.current;
     const m = 56;
@@ -274,9 +288,11 @@ export default function Canvas(props: Props) {
     else if (rr > r.width - m) dx = Math.max(r.width - m - rr, m - l);
     if (t < m) dy = m - t;
     else if (b > r.height - m) dy = Math.max(r.height - m - b, m - t);
-    if (dx || dy) setView({ ...v, x: v.x + dx, y: v.y + dy });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selected, layout]);
+    if (dx || dy) {
+      fitMode.current = false;
+      setView({ ...v, x: v.x + dx, y: v.y + dy });
+    }
+  }, [selected, layout, viewport]);
 
   // колесо: масштаб (мышь/щипок) или панорама (тачпад)
   useEffect(() => {
@@ -292,6 +308,7 @@ export default function Canvas(props: Props) {
         const f = Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015));
         zoomAt(f, e.clientX - r.left, e.clientY - r.top);
       } else {
+        fitMode.current = false;
         const v = viewRef.current;
         setView({ ...v, x: v.x - e.deltaX, y: v.y - e.deltaY });
       }
@@ -300,97 +317,6 @@ export default function Canvas(props: Props) {
     return () => c.removeEventListener("wheel", onWheel);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  const toWorld = (cx: number, cy: number) => {
-    const r = el.current!.getBoundingClientRect();
-    const v = viewRef.current;
-    return { wx: (cx - r.left - v.x) / v.k, wy: (cy - r.top - v.y) / v.k };
-  };
-
-  const isUnder = (id: string, anc: string) => {
-    const nodes = layoutRef.current.nodes;
-    let cur: LNode | undefined = nodes[id];
-    while (cur) {
-      if (cur.id === anc) return true;
-      cur = cur.parent ? nodes[cur.parent] : undefined;
-    }
-    return false;
-  };
-
-  const findTarget = (wx: number, wy: number, dragId: string): Target | null => {
-    const L = layoutRef.current;
-    for (const id of L.order) {
-      if (isUnder(id, dragId)) continue;
-      const n = L.nodes[id];
-      if (wx < n.x - 6 || wx > n.x + n.w + 6 || wy < n.y - 5 || wy > n.y + n.h + 5) continue;
-      if (n.depth === 0) {
-        return {
-          id,
-          mode: "child",
-          side: layoutMode === "both" && wx < n.x + n.w / 2 ? "l" : "r",
-        };
-      }
-      const rel = (wy - n.y) / n.h;
-      return { id, mode: rel < 0.3 ? "before" : rel > 0.7 ? "after" : "child" };
-    }
-    return null;
-  };
-
-  const onPointerDown = (e: React.PointerEvent) => {
-    if (e.button === 2) return;
-    const t = e.target as HTMLElement;
-    if (t.closest("[data-action]")) return;
-    if (t.closest("textarea")) return;
-    const nodeEl = t.closest("[data-node]") as HTMLElement | null;
-    const c = e.currentTarget as HTMLElement;
-    if (nodeEl) {
-      const id = nodeEl.dataset.node!;
-      props.onSelect(id);
-      const { wx, wy } = toWorld(e.clientX, e.clientY);
-      const n = layout.nodes[id];
-      gesture.current = {
-        type: "node",
-        id,
-        sx: e.clientX,
-        sy: e.clientY,
-        moved: false,
-        ox: wx - n.x,
-        oy: wy - n.y,
-      };
-    } else {
-      const v = viewRef.current;
-      gesture.current = { type: "pan", sx: e.clientX, sy: e.clientY, vx: v.x, vy: v.y };
-      c.setPointerCapture(e.pointerId);
-    }
-  };
-
-  const onPointerMove = (e: React.PointerEvent) => {
-    const g = gesture.current;
-    if (!g) return;
-    if (e.buttons === 0) {
-      gesture.current = null;
-      setDrag(null);
-      return;
-    }
-    if (g.type === "pan") {
-      setView({ ...viewRef.current, x: g.vx + e.clientX - g.sx, y: g.vy + e.clientY - g.sy });
-      return;
-    }
-    if (!g.moved && Math.hypot(e.clientX - g.sx, e.clientY - g.sy) < 5) return;
-    if (layout.nodes[g.id].depth === 0) return;
-    if (!g.moved) (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-    g.moved = true;
-    const { wx, wy } = toWorld(e.clientX, e.clientY);
-    setDrag({ id: g.id, wx, wy, ox: g.ox, oy: g.oy, target: findTarget(wx, wy, g.id) });
-  };
-
-  const onPointerUp = (e: React.PointerEvent) => {
-    const g = gesture.current;
-    gesture.current = null;
-    (e.currentTarget as HTMLElement).releasePointerCapture?.(e.pointerId);
-    if (g?.type === "node" && g.moved && drag?.target) props.onMove(g.id, drag.target);
-    setDrag(null);
-  };
 
   const onClick = (e: React.MouseEvent) => {
     const a = (e.target as HTMLElement).closest("[data-action]") as HTMLElement | null;
@@ -411,11 +337,42 @@ export default function Canvas(props: Props) {
   const ghostNode = drag ? layout.nodes[drag.id] : null;
   const tgt = drag?.target ? layout.nodes[drag.target.id] : null;
   const gridK = view.k < 0.5 ? view.k * 48 : view.k * 24;
+  const visibleOrder = useMemo(() => {
+    if (layout.order.length < 1200 || !viewport.width || !viewport.height) return layout.order;
+    const overscan = 240 / view.k;
+    const left = -view.x / view.k - overscan;
+    const top = -view.y / view.k - overscan;
+    const right = (viewport.width - view.x) / view.k + overscan;
+    const bottom = (viewport.height - view.y) / view.k + overscan;
+    const visible = layout.order.filter((id) => {
+      const n = layout.nodes[id];
+      return n.x + n.w >= left && n.x <= right && n.y + n.h >= top && n.y <= bottom;
+    });
+    if (selected && !visible.includes(selected)) visible.push(selected);
+    if (drag && !visible.includes(drag.id)) visible.push(drag.id);
+    return visible;
+  }, [layout, selected, drag?.id, view, viewport]);
+  const visibleEdges = useMemo(() => {
+    if (layout.edges.length < 1200 || !viewport.width || !viewport.height) return layout.edges;
+    const overscan = 240 / view.k;
+    const left = -view.x / view.k - overscan;
+    const top = -view.y / view.k - overscan;
+    const right = (viewport.width - view.x) / view.k + overscan;
+    const bottom = (viewport.height - view.y) / view.k + overscan;
+    return layout.edges.filter((edge) => {
+      const edgeLeft = Math.min(edge.sx, edge.mx, edge.ex);
+      const edgeRight = Math.max(edge.sx, edge.mx, edge.ex);
+      const edgeTop = Math.min(edge.sy, edge.ey);
+      const edgeBottom = Math.max(edge.sy, edge.ey);
+      return edgeRight >= left && edgeLeft <= right && edgeBottom >= top && edgeTop <= bottom;
+    });
+  }, [layout, view, viewport]);
 
   return (
     <div className="relative h-full w-full">
       <div
         ref={el}
+        data-canvas-surface
         tabIndex={-1}
         className="absolute inset-0 touch-none overflow-hidden outline-none"
         style={{
@@ -424,14 +381,16 @@ export default function Canvas(props: Props) {
           backgroundPosition: `${view.x}px ${view.y}px`,
           cursor: drag ? "grabbing" : undefined,
         }}
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp}
-        onPointerCancel={onPointerUp}
+        onPointerDown={gestures.onPointerDown}
+        onPointerMove={gestures.onPointerMove}
+        onPointerUp={gestures.onPointerUp}
+        onPointerCancel={gestures.onPointerCancel}
         onClick={onClick}
         onDoubleClick={onDoubleClick}
       >
         <div
+          role="tree"
+          aria-label="Интеллект-карта"
           className="absolute left-0 top-0"
           style={{
             transform: `translate(${view.x}px, ${view.y}px) scale(${view.k})`,
@@ -439,12 +398,13 @@ export default function Canvas(props: Props) {
           }}
         >
           <svg
+            aria-hidden="true"
             width={1}
             height={1}
             className="pointer-events-none absolute left-0 top-0"
             style={{ overflow: "visible" }}
           >
-            {layout.edges.map((e) => (
+            {visibleEdges.map((e) => (
               <path
                 key={e.id}
                 d={`M${e.sx} ${e.sy}H${e.mx}V${e.ey}H${e.ex}`}
@@ -457,7 +417,7 @@ export default function Canvas(props: Props) {
             ))}
           </svg>
 
-          {layout.order.map((id) => {
+          {visibleOrder.map((id) => {
             const ln = layout.nodes[id];
             const isEd = editing === id;
             return (
@@ -527,28 +487,32 @@ export default function Canvas(props: Props) {
       <div className="absolute bottom-3 right-3 flex items-stretch border border-line bg-bg font-mono text-[11px] text-muted">
         <button
           title="Уменьшить (Ctrl −)"
-          className="flex h-7 w-7 items-center justify-center hover:bg-hover hover:text-fg"
+          aria-label="Уменьшить масштаб"
+          className="flex h-11 w-11 items-center justify-center hover:bg-hover hover:text-fg sm:h-7 sm:w-7"
           onClick={() => apiRef.current?.zoomBy(1 / 1.25)}
         >
           <Minus size={13} />
         </button>
         <button
           title="Масштаб 100%"
-          className="w-12 border-x border-line hover:bg-hover hover:text-fg"
+          aria-label="Сбросить масштаб к 100%"
+          className="h-11 w-12 border-x border-line hover:bg-hover hover:text-fg sm:h-7"
           onClick={() => apiRef.current?.zoomReset()}
         >
           {Math.round(view.k * 100)}%
         </button>
         <button
           title="Увеличить (Ctrl +)"
-          className="flex h-7 w-7 items-center justify-center hover:bg-hover hover:text-fg"
+          aria-label="Увеличить масштаб"
+          className="flex h-11 w-11 items-center justify-center hover:bg-hover hover:text-fg sm:h-7 sm:w-7"
           onClick={() => apiRef.current?.zoomBy(1.25)}
         >
           <Plus size={13} />
         </button>
         <button
           title="Вписать в экран (Ctrl 0)"
-          className="flex h-7 w-7 items-center justify-center border-l border-line hover:bg-hover hover:text-fg"
+          aria-label="Вписать карту в область"
+          className="flex h-11 w-11 items-center justify-center border-l border-line hover:bg-hover hover:text-fg sm:h-7 sm:w-7"
           onClick={() => apiRef.current?.fit()}
         >
           <Maximize size={13} />

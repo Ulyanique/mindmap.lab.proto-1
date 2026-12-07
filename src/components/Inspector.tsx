@@ -36,12 +36,12 @@ export default function Inspector({
   const topLevel = n.parent === doc.root;
 
   return (
-    <aside className="flex w-64 shrink-0 flex-col overflow-y-auto border-l border-line bg-panel">
+    <aside className="flex w-64 shrink-0 flex-col overflow-y-auto border-l border-line bg-panel max-md:absolute max-md:inset-y-0 max-md:right-0 max-md:z-20 max-md:w-[min(20rem,90vw)] max-md:shadow-xl">
       <div className="flex h-9 shrink-0 items-center justify-between border-b border-line pl-3 pr-1 font-mono text-[11px] uppercase tracking-wider">
         <span>Узел</span>
         <button
           onClick={onClose}
-          className="flex h-7 w-7 items-center justify-center text-muted hover:bg-hover hover:text-fg"
+          className="flex h-11 w-11 items-center justify-center text-muted hover:bg-hover hover:text-fg sm:h-7 sm:w-7"
           title="Закрыть"
         >
           <X size={14} />
@@ -72,7 +72,7 @@ export default function Inspector({
           title="Без цвета (0)"
           onClick={() => onColor(undefined)}
           className={cn(
-            "flex h-6 w-6 items-center justify-center border border-strong",
+            "flex h-10 w-10 items-center justify-center border border-strong sm:h-6 sm:w-6",
             !n.color && "outline outline-2 outline-offset-2 outline-accent",
           )}
         >
@@ -84,7 +84,7 @@ export default function Inspector({
             title={`${c.name} (${c.key})`}
             onClick={() => onColor(c.value)}
             className={cn(
-              "h-6 w-6",
+              "h-10 w-10 sm:h-6 sm:w-6",
               n.color === c.value && "outline outline-2 outline-offset-2 outline-accent",
             )}
             style={{ background: c.value }}
@@ -106,7 +106,7 @@ export default function Inspector({
                 key={s}
                 onClick={() => onSide(s)}
                 className={cn(
-                  "flex h-7 flex-1 items-center justify-center gap-1.5 text-muted hover:text-fg",
+                  "flex h-11 flex-1 items-center justify-center gap-1.5 text-muted hover:text-fg sm:h-7",
                   (n.side ?? "r") === s && "bg-fg text-bg hover:text-bg",
                   s === "r" && "border-l border-line",
                 )}
@@ -121,6 +121,7 @@ export default function Inspector({
       <SectionTitle>Заметка</SectionTitle>
       <div className="px-3 pb-3">
         <textarea
+          aria-label="Заметка к узлу"
           value={n.note ?? ""}
           onChange={(e) => onNote(e.target.value)}
           placeholder="Текст заметки…"
@@ -133,7 +134,7 @@ export default function Inspector({
       <div className="flex flex-col border-y border-line">
         <button
           onClick={onAddChild}
-          className="flex h-8 items-center gap-2 px-3 text-left hover:bg-hover"
+          className="flex h-11 items-center gap-2 px-3 text-left hover:bg-hover sm:h-8"
         >
           <Plus size={13} className="text-muted" /> Добавить дочерний
           <span className="ml-auto font-mono text-[10px] text-muted">Tab</span>
@@ -141,7 +142,7 @@ export default function Inspector({
         {n.children.length > 0 && (
           <button
             onClick={onToggle}
-            className="flex h-8 items-center gap-2 border-t border-line px-3 text-left hover:bg-hover"
+            className="flex h-11 items-center gap-2 border-t border-line px-3 text-left hover:bg-hover sm:h-8"
           >
             {n.collapsed ? (
               <ChevronsUpDown size={13} className="text-muted" />
@@ -155,7 +156,7 @@ export default function Inspector({
         {!isRoot && (
           <button
             onClick={onDelete}
-            className="flex h-8 items-center gap-2 border-t border-line px-3 text-left hover:bg-hover"
+            className="flex h-11 items-center gap-2 border-t border-line px-3 text-left hover:bg-hover sm:h-8"
           >
             <Trash2 size={13} className="text-muted" /> Удалить ветку
             <span className="ml-auto font-mono text-[10px] text-muted">Del</span>

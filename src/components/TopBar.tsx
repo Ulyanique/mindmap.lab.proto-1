@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   ArrowLeftRight,
   ArrowRight,
   ChevronDown,
   CircleHelp,
+  Ellipsis,
   Maximize,
   Moon,
   PanelLeft,
@@ -39,20 +41,51 @@ interface Props {
   onExport(k: ExportKind): void;
   onImport(): void;
   onHelp(): void;
+  onContextActions(x: number, y: number, trigger: HTMLElement): void;
 }
 
 export default function TopBar(p: Props) {
   const [menu, setMenu] = useState(false);
+  const [menuPosition, setMenuPosition] = useState({ left: 8, top: 48 });
   const ref = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const actionsRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (!menu) return;
     const close = (e: PointerEvent) => {
-      if (!ref.current?.contains(e.target as Node)) setMenu(false);
+      const target = e.target as Node;
+      if (!ref.current?.contains(target) && !menuRef.current?.contains(target)) setMenu(false);
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      setMenu(false);
+      triggerRef.current?.focus();
     };
     document.addEventListener("pointerdown", close);
-    return () => document.removeEventListener("pointerdown", close);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", close);
+      document.removeEventListener("keydown", onKeyDown);
+    };
   }, [menu]);
+
+  const toggleFileMenu = () => {
+    if (menu) {
+      setMenu(false);
+      return;
+    }
+    const rect = triggerRef.current?.getBoundingClientRect();
+    if (rect) {
+      setMenuPosition({
+        left: Math.max(8, Math.min(rect.right - 208, window.innerWidth - 216)),
+        top: Math.max(8, Math.min(rect.bottom + 4, window.innerHeight - 240)),
+      });
+    }
+    setMenu(true);
+  };
 
   const items: { label: string; ext: string; kind: ExportKind }[] = [
     { label: "Изображение", ext: "PNG", kind: "png" },
@@ -62,7 +95,7 @@ export default function TopBar(p: Props) {
   ];
 
   return (
-    <header className="flex h-10 shrink-0 items-center gap-0.5 border-b border-line bg-bg px-2">
+    <header className="flex h-11 shrink-0 touch-pan-x items-center gap-0.5 overflow-x-auto border-b border-line bg-bg px-2 sm:h-10">
       <IconBtn title="Панель карт (Ctrl+B)" active={p.sidebar} onClick={p.onSidebar}>
         <PanelLeft size={15} />
       </IconBtn>
@@ -76,7 +109,7 @@ export default function TopBar(p: Props) {
         onChange={(e) => p.onRename(e.target.value)}
         onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
         spellCheck={false}
-        className="h-7 w-40 min-w-0 border border-transparent bg-transparent px-2 text-[13px] outline-none hover:border-line focus:border-fg sm:w-56"
+        className="h-10 w-24 min-w-0 shrink-0 border border-transparent bg-transparent px-2 text-[13px] outline-none hover:border-line focus:border-fg sm:h-7 sm:w-56"
         aria-label="Название карты"
       />
 
@@ -88,6 +121,19 @@ export default function TopBar(p: Props) {
       <IconBtn title="Повторить (Ctrl+Shift+Z)" disabled={!p.canRedo} onClick={p.onRedo}>
         <Redo2 size={15} />
       </IconBtn>
+      <button
+        ref={actionsRef}
+        type="button"
+        aria-label="Контекстные действия (Shift+F10)"
+        title="Контекстные действия (Shift+F10)"
+        onClick={() => {
+          const rect = actionsRef.current?.getBoundingClientRect();
+          if (rect && actionsRef.current) p.onContextActions(rect.left, rect.bottom, actionsRef.current);
+        }}
+        className="hidden h-11 w-11 shrink-0 items-center justify-center text-muted hover:bg-hover hover:text-fg md:inline-flex md:h-7 md:w-7"
+      >
+        <Ellipsis size={16} />
+      </button>
       <VDivider />
 
       <div className="flex border border-line">
@@ -95,7 +141,7 @@ export default function TopBar(p: Props) {
           title="Две стороны"
           onClick={() => p.onLayout("both")}
           className={cn(
-            "inline-flex h-6 w-7 items-center justify-center text-muted hover:text-fg",
+            "inline-flex h-10 w-10 items-center justify-center text-muted hover:text-fg sm:h-6 sm:w-7",
             p.layout === "both" && "bg-fg text-bg hover:text-bg",
           )}
         >
@@ -105,7 +151,7 @@ export default function TopBar(p: Props) {
           title="Только вправо"
           onClick={() => p.onLayout("right")}
           className={cn(
-            "inline-flex h-6 w-7 items-center justify-center border-l border-line text-muted hover:text-fg",
+            "inline-flex h-10 w-10 items-center justify-center border-l border-line text-muted hover:text-fg sm:h-6 sm:w-7",
             p.layout === "right" && "bg-fg text-bg hover:text-bg",
           )}
         >
@@ -124,16 +170,27 @@ export default function TopBar(p: Props) {
 
       <div ref={ref} className="relative">
         <button
-          onClick={() => setMenu((m) => !m)}
+          ref={triggerRef}
+          type="button"
+          aria-expanded={menu}
+          aria-controls={menu ? "file-actions-panel" : undefined}
+          onClick={toggleFileMenu}
           className={cn(
-            "inline-flex h-7 items-center gap-1 px-2 font-mono text-[11px] uppercase tracking-wider text-muted hover:bg-hover hover:text-fg",
+            "inline-flex h-11 items-center gap-1 px-2 font-mono text-[11px] uppercase tracking-wider text-muted hover:bg-hover hover:text-fg sm:h-7",
             menu && "bg-hover text-fg",
           )}
         >
           Файл <ChevronDown size={12} />
         </button>
-        {menu && (
-          <div className="absolute right-0 top-8 z-30 w-52 border border-fg bg-bg py-1">
+        {menu && createPortal(
+          <div
+            ref={menuRef}
+            id="file-actions-panel"
+            role="region"
+            aria-label="Импорт и экспорт"
+            className="fixed z-[100] max-h-[calc(100vh-16px)] w-52 overflow-y-auto border border-fg bg-bg py-1 shadow-xl"
+            style={menuPosition}
+          >
             <div className="px-3 pb-1 pt-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-muted">
               Экспорт
             </div>
@@ -161,7 +218,8 @@ export default function TopBar(p: Props) {
               <span>Импорт файла…</span>
               <span className="font-mono text-[10px] text-muted">json md txt</span>
             </button>
-          </div>
+          </div>,
+          document.body,
         )}
       </div>
 
