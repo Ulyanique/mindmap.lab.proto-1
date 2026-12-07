@@ -16,10 +16,15 @@ npm run dev
 ```bash
 npx tsc --noEmit
 npm test
+npm run bench:layout
 npm run build
 ```
 
-`npm run preview` запускает локальный просмотр production-сборки.
+`npm run preview` запускает локальный просмотр production-сборки. `npm run bench:layout` измеряет вычисление раскладки широкой карты на 5 000 узлов; результат зависит от оборудования и версии браузерного окружения.
+
+## CI
+
+Шаблон GitHub Actions находится в `.github/workflows-updates/ci.yml`. GitHub не запускает workflows из этой папки автоматически: чтобы включить CI, пользователь вручную переносит файл в `.github/workflows/`.
 
 ## Возможности
 

@@ -121,6 +121,7 @@ export default function Inspector({
       <SectionTitle>Заметка</SectionTitle>
       <div className="px-3 pb-3">
         <textarea
+          aria-label="Заметка к узлу"
           value={n.note ?? ""}
           onChange={(e) => onNote(e.target.value)}
           placeholder="Текст заметки…"

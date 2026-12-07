@@ -389,7 +389,7 @@ export default function App() {
       const t = e.target as HTMLElement;
       if (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable) return;
       const mod = e.ctrlKey || e.metaKey;
-      if (t.closest("aside [role='treeitem']") && !mod) return;
+      if (t.closest("aside [role='treeitem']") && !mod && e.key !== "?" && e.key !== "F1") return;
       if (t.closest("button") && !mod) return;
       if (help || e.isComposing) return;
 
@@ -595,9 +595,14 @@ export default function App() {
           />
 
           {search.open && (
-            <div className="absolute left-1/2 top-3 flex h-8 w-80 -translate-x-1/2 items-center border border-fg bg-bg">
+            <div
+              role="search"
+              aria-label="Поиск по карте"
+              className="absolute left-1/2 top-3 flex h-8 w-80 -translate-x-1/2 items-center border border-fg bg-bg"
+            >
               <input
                 autoFocus
+                aria-label="Поиск по узлам и заметкам"
                 value={search.q}
                 onChange={(e) => onSearchInput(e.target.value)}
                 onKeyDown={(e) => {
@@ -613,18 +618,24 @@ export default function App() {
                 {search.q.trim() ? `${matchList.length ? search.idx + 1 : 0}/${matchList.length}` : ""}
               </span>
               <button
+                type="button"
+                aria-label="Предыдущее совпадение"
                 onClick={() => stepMatch(-1)}
                 className="flex h-full w-7 items-center justify-center text-muted hover:bg-hover hover:text-fg"
               >
                 <ChevronUp size={14} />
               </button>
               <button
+                type="button"
+                aria-label="Следующее совпадение"
                 onClick={() => stepMatch(1)}
                 className="flex h-full w-7 items-center justify-center text-muted hover:bg-hover hover:text-fg"
               >
                 <ChevronDown size={14} />
               </button>
               <button
+                type="button"
+                aria-label="Закрыть поиск"
                 onClick={closeSearch}
                 className="flex h-full w-7 items-center justify-center border-l border-line text-muted hover:bg-hover hover:text-fg"
               >

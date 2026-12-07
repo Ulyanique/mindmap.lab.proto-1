@@ -50,8 +50,18 @@ export default function TopBar(p: Props) {
     const close = (e: PointerEvent) => {
       if (!ref.current?.contains(e.target as Node)) setMenu(false);
     };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      setMenu(false);
+      ref.current?.querySelector<HTMLButtonElement>("button")?.focus();
+    };
     document.addEventListener("pointerdown", close);
-    return () => document.removeEventListener("pointerdown", close);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", close);
+      document.removeEventListener("keydown", onKeyDown);
+    };
   }, [menu]);
 
   const items: { label: string; ext: string; kind: ExportKind }[] = [
@@ -124,6 +134,9 @@ export default function TopBar(p: Props) {
 
       <div ref={ref} className="relative">
         <button
+          type="button"
+          aria-expanded={menu}
+          aria-controls={menu ? "file-actions-panel" : undefined}
           onClick={() => setMenu((m) => !m)}
           className={cn(
             "inline-flex h-7 items-center gap-1 px-2 font-mono text-[11px] uppercase tracking-wider text-muted hover:bg-hover hover:text-fg",
@@ -133,7 +146,12 @@ export default function TopBar(p: Props) {
           Файл <ChevronDown size={12} />
         </button>
         {menu && (
-          <div className="absolute right-0 top-8 z-30 w-52 border border-fg bg-bg py-1">
+          <div
+            id="file-actions-panel"
+            role="region"
+            aria-label="Импорт и экспорт"
+            className="absolute right-0 top-8 z-30 w-52 border border-fg bg-bg py-1"
+          >
             <div className="px-3 pb-1 pt-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-muted">
               Экспорт
             </div>

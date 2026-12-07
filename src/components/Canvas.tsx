@@ -119,6 +119,7 @@ const NodeView = memo(function NodeView({
       {editing ? (
         <textarea
           autoFocus
+          aria-label={`Текст узла: ${ln.lines.join(" ") || "Пустой узел"}`}
           value={text}
           spellCheck={false}
           onChange={(e) => stable.draft(e.target.value)}

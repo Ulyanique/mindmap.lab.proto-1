@@ -107,7 +107,15 @@ export default function Sidebar(p: Props) {
             type="button"
             role="tab"
             aria-selected={tab === k}
+            tabIndex={tab === k ? 0 : -1}
             onClick={() => setTab(k)}
+            onKeyDown={(e) => {
+              if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+              e.preventDefault();
+              const next = k === "outline" ? "maps" : "outline";
+              setTab(next);
+              document.getElementById(`sidebar-tab-${next}`)?.focus();
+            }}
             className={cn(
               "flex-1 border-b-2 border-transparent text-muted hover:text-fg",
               tab === k && "border-fg text-fg",
