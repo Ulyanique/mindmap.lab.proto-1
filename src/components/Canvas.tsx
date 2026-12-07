@@ -372,6 +372,7 @@ export default function Canvas(props: Props) {
     <div className="relative h-full w-full">
       <div
         ref={el}
+        data-canvas-surface
         tabIndex={-1}
         className="absolute inset-0 touch-none overflow-hidden outline-none"
         style={{

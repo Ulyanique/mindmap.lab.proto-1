@@ -5,6 +5,7 @@ import TopBar, { type ExportKind } from "./components/TopBar";
 import Sidebar from "./components/Sidebar";
 import Inspector from "./components/Inspector";
 import HelpModal from "./components/HelpModal";
+import ContextMenu, { type ContextMenuEntry } from "./components/ContextMenu";
 import { COLORS, type LayoutMode, type MapDoc, type Side, type TreeData } from "./types";
 import { initState, persist, reducer } from "./lib/store";
 import {
@@ -34,6 +35,17 @@ import {
   svgToPngBlob,
   THEMES,
 } from "./lib/exporters";
+
+type ContextTarget =
+  | { kind: "node"; id: string }
+  | { kind: "canvas" }
+  | { kind: "map"; id: string };
+interface ContextMenuState {
+  target: ContextTarget;
+  x: number;
+  y: number;
+  key: string;
+}
 
 interface EditState {
   id: string;
@@ -80,6 +92,8 @@ export default function App() {
   const [prefs, setPrefs] = useState<Prefs>(loadPrefs);
   const [search, setSearch] = useState({ open: false, q: "", idx: 0 });
   const [help, setHelp] = useState(false);
+  const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
+  const contextReturnFocus = useRef<HTMLElement | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [saveStatus, setSaveStatus] = useState<"saved" | "saving" | "error">("saved");
   const canvasApi = useRef<CanvasApi | null>(null);
@@ -253,34 +267,40 @@ export default function App() {
     return p.children.filter((c) => (doc.nodes[c].side ?? "r") === (n.side ?? "r"));
   };
 
-  const reorder = (dir: -1 | 1) => {
-    const n = doc.nodes[selected];
-    if (!n.parent) return;
-    const sib = sameSideSiblings(selected);
-    const nb = sib[sib.indexOf(selected) + dir];
-    if (!nb) return;
-    const ti = doc.nodes[n.parent].children.indexOf(nb);
-    apply((d) => moveNode(d, selected, n.parent!, dir < 0 ? ti : ti + 1));
+  const reorder = (dir: -1 | 1, id = selected) => {
+    const n = doc.nodes[id];
+    if (!n?.parent) return;
+    const siblings = sameSideSiblings(id);
+    const neighbor = siblings[siblings.indexOf(id) + dir];
+    if (!neighbor) return;
+    const targetIndex = doc.nodes[n.parent].children.indexOf(neighbor);
+    apply((d) => moveNode(d, id, n.parent!, dir < 0 ? targetIndex : targetIndex + 1));
+    setSelected(id);
   };
 
-  const indent = () => {
-    const n = doc.nodes[selected];
-    if (!n.parent) return;
-    const sib = sameSideSiblings(selected);
-    const prev = sib[sib.indexOf(selected) - 1];
-    if (prev) apply((d) => moveNode(d, selected, prev));
+  const indent = (id = selected) => {
+    const n = doc.nodes[id];
+    if (!n?.parent) return;
+    const siblings = sameSideSiblings(id);
+    const previous = siblings[siblings.indexOf(id) - 1];
+    if (previous) {
+      apply((d) => moveNode(d, id, previous));
+      setSelected(id);
+    }
   };
 
-  const outdent = () => {
-    const n = doc.nodes[selected];
-    if (!n.parent) return;
-    const p = doc.nodes[n.parent];
-    if (!p.parent) return;
-    const g = doc.nodes[p.parent];
-    apply((d) => moveNode(d, selected, g.id, g.children.indexOf(p.id) + 1, p.side));
+  const outdent = (id = selected) => {
+    const n = doc.nodes[id];
+    if (!n?.parent) return;
+    const parent = doc.nodes[n.parent];
+    if (!parent.parent) return;
+    const grandparent = doc.nodes[parent.parent];
+    apply((d) => moveNode(d, id, grandparent.id, grandparent.children.indexOf(parent.id) + 1, parent.side));
+    setSelected(id);
   };
 
-  const setColor = (color: string | undefined) => apply((d) => updateNode(d, selected, { color }));
+  const setColor = (color: string | undefined, id = selected) =>
+    apply((d) => updateNode(d, id, { color }));
 
   const navigate = (key: string) => {
     const ln = layout.nodes[selected];
@@ -312,29 +332,39 @@ export default function App() {
   };
 
   // ---------- буфер обмена ----------
-  const doCopy = (cut: boolean) => {
-    const tree = toTree(doc, selected);
+  const doCopy = (cut: boolean, id = selected) => {
+    const tree = toTree(doc, id);
     const text = treeToOutline(tree);
     clip.current = { text, tree };
     navigator.clipboard?.writeText(text).catch(() => undefined);
     flash(cut ? "Вырезано" : "Скопировано");
-    if (cut && selected !== doc.root) removeNode(selected);
+    if (cut && id !== doc.root) removeNode(id);
   };
 
-  const doPaste = (text: string) => {
+  const doPaste = (text: string, parentId = selected) => {
     const forest =
       clip.current && clip.current.text === text ? [clip.current.tree] : parseOutline(text);
     if (!forest.length) return;
     let cur = doc;
     const ids: string[] = [];
-    forest.forEach((t) => {
-      const [nd, id] = insertTree(cur, selected, t);
-      cur = nd;
+    forest.forEach((tree) => {
+      const [nextDoc, id] = insertTree(cur, parentId, tree);
+      cur = nextDoc;
       ids.push(id);
     });
     apply(() => cur);
     setSelected(ids[0]);
     flash(`Вставлено узлов: ${forest.length}`);
+  };
+
+  const pasteFromClipboard = async (parentId = selected) => {
+    try {
+      const text = await navigator.clipboard?.readText();
+      if (text) doPaste(text, parentId);
+      else flash("Буфер обмена пуст");
+    } catch {
+      flash("Нет доступа к буферу обмена");
+    }
   };
 
   // ---------- поиск ----------
@@ -353,16 +383,16 @@ export default function App() {
   };
 
   // ---------- файлы ----------
-  const doExport = async (kind: ExportKind) => {
-    const name = safeName(doc.name);
+  const doExport = async (kind: ExportKind, targetDoc = doc, targetTheme = prefs.theme) => {
+    const name = safeName(targetDoc.name);
     try {
-      if (kind === "json") download(docToJSON(doc), `${name}.mindmap.json`, "application/json");
-      else if (kind === "md") download(docToMarkdown(doc), `${name}.md`, "text/markdown");
+      if (kind === "json") download(docToJSON(targetDoc), `${name}.mindmap.json`, "application/json");
+      else if (kind === "md") download(docToMarkdown(targetDoc), `${name}.md`, "text/markdown");
       else {
-        const { svg, width, height } = layoutToSVG(computeLayout(doc), prefs.theme);
+        const { svg, width, height } = layoutToSVG(computeLayout(targetDoc), targetTheme);
         if (kind === "svg") download(svg, `${name}.svg`, "image/svg+xml");
         else {
-          const blob = await svgToPngBlob(svg, width, height, THEMES[prefs.theme].bg);
+          const blob = await svgToPngBlob(svg, width, height, THEMES[targetTheme].bg);
           download(blob, `${name}.png`);
         }
       }
@@ -534,6 +564,192 @@ export default function App() {
       const isMobile = window.innerWidth < 768;
       return { ...p, inspector, ...(isMobile && inspector ? { sidebar: false } : {}) };
     });
+  const contextSequence = useRef(0);
+  const openContextMenu = (
+    target: ContextTarget,
+    x: number,
+    y: number,
+    restoreTo: HTMLElement | null,
+  ) => {
+    if (target.kind === "node") setSelected(target.id);
+    contextReturnFocus.current = restoreTo;
+    contextSequence.current += 1;
+    setContextMenu({ target, x, y, key: `${target.kind}-${contextSequence.current}` });
+  };
+  const closeContextMenu = (restoreFocus = false) => {
+    setContextMenu(null);
+    if (restoreFocus) {
+      requestAnimationFrame(() => {
+        const target = contextReturnFocus.current;
+        if (target?.isConnected) target.focus({ preventScroll: true });
+      });
+    }
+  };
+  const onRootContextMenu = (event: React.MouseEvent<HTMLDivElement>) => {
+    const target = event.target as HTMLElement;
+    if (target.closest("[data-context-menu]") || target.closest("input, textarea, [contenteditable='true']")) return;
+    const mapId = target.closest<HTMLElement>("[data-map-id]")?.dataset.mapId;
+    if (mapId) {
+      event.preventDefault();
+      const mapRow = target.closest<HTMLElement>("[data-map-id]");
+      return openContextMenu({ kind: "map", id: mapId }, event.clientX, event.clientY, mapRow?.querySelector<HTMLElement>("button") ?? mapRow);
+    }
+    const nodeElement = target.closest<HTMLElement>("[data-node], [data-outline-node]");
+    const nodeId = nodeElement?.dataset.node ?? nodeElement?.dataset.outlineNode;
+    if (nodeId && doc.nodes[nodeId]) {
+      event.preventDefault();
+      return openContextMenu({ kind: "node", id: nodeId }, event.clientX, event.clientY, target.closest<HTMLElement>("[data-node], [data-outline-node]"));
+    }
+    if (target.closest("[data-canvas-surface]")) {
+      event.preventDefault();
+      openContextMenu({ kind: "canvas" }, event.clientX, event.clientY, target.closest<HTMLElement>("[data-canvas-surface]"));
+    }
+  };
+  const onRootKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== "ContextMenu" && !(event.shiftKey && event.key === "F10")) return;
+    const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    if (active?.closest("input, textarea, [contenteditable='true']")) return;
+    const mapId = active?.closest<HTMLElement>("[data-map-id]")?.dataset.mapId;
+    const nodeEl = active?.closest<HTMLElement>("[data-node], [data-outline-node]");
+    const nodeId = nodeEl?.dataset.node ?? nodeEl?.dataset.outlineNode;
+    const rect = active?.getBoundingClientRect();
+    if (mapId) {
+      event.preventDefault();
+      openContextMenu({ kind: "map", id: mapId }, rect?.left ?? 8, rect?.bottom ?? 8, active);
+    } else if (nodeId && doc.nodes[nodeId]) {
+      event.preventDefault();
+      openContextMenu({ kind: "node", id: nodeId }, rect?.left ?? 8, rect?.bottom ?? 8, active);
+    }
+  };
+
+  const contextNodeId = contextMenu?.target.kind === "node" ? contextMenu.target.id : null;
+  const contextNode = contextNodeId ? doc.nodes[contextNodeId] : null;
+  const contextMapId = contextMenu?.target.kind === "map" ? contextMenu.target.id : state.activeId;
+  const contextMap = state.docs[contextMapId] ?? doc;
+  const openInspectorFor = (id: string) => {
+    setSelected(id);
+    setPrefs((p) => ({ ...p, inspector: true, ...(window.innerWidth < 768 ? { sidebar: false } : {}) }));
+  };
+  const renameMap = (id: string) => {
+    if (id !== state.activeId) dispatch({ type: "open", id });
+    requestAnimationFrame(() => {
+      const input = document.querySelector<HTMLInputElement>('input[aria-label="Название карты"]');
+      input?.focus();
+      input?.select();
+    });
+  };
+  const contextItems: ContextMenuEntry[] = (() => {
+    if (!contextMenu) return [];
+    if (contextMenu.target.kind === "map") {
+      const id = contextMenu.target.id;
+      return [
+        { label: "Открыть эту карту", action: () => dispatch({ type: "open", id }) },
+        { label: "Переименовать карту", action: () => renameMap(id) },
+        { label: "Дублировать карту", action: () => dupMap(id) },
+        { label: "Экспортировать карту", children: [
+          { label: "Изображение PNG", action: () => doExport("png", contextMap) },
+          { label: "Вектор SVG", action: () => doExport("svg", contextMap) },
+          { label: "Структура Markdown", action: () => doExport("md", contextMap) },
+          { label: "Карта JSON", action: () => doExport("json", contextMap) },
+        ] },
+        { separator: true },
+        { label: "Удалить карту", action: () => delMap(id) },
+        { label: "Новая карта", action: newMap },
+        { label: "Импортировать карту…", action: () => fileInput.current?.click() },
+      ];
+    }
+
+    const id = contextNodeId ?? doc.root;
+    const node = doc.nodes[id];
+    const rootNode = id === doc.root;
+    const siblings = sameSideSiblings(id);
+    const siblingIndex = siblings.indexOf(id);
+    const nodeItems: ContextMenuEntry[] = contextNode ? [
+      { label: "Редактировать текст", action: () => startEdit(id), shortcut: "F2" },
+      { label: rootNode ? "Добавить главную ветвь" : "Добавить дочерний узел", action: () => addChildAndEdit(id), shortcut: "Tab" },
+      ...(!rootNode ? [{ label: "Добавить соседний узел", action: () => addSiblingAndEdit(id, true), shortcut: "Enter" } satisfies ContextMenuEntry] : []),
+      ...(node.children.length ? [{ label: node.collapsed ? "Развернуть ветку" : "Свернуть ветку", action: () => toggleNode(id), shortcut: "Space" } satisfies ContextMenuEntry] : []),
+      { separator: true },
+      {
+        label: "Действия с узлом",
+        children: [
+          { label: "Дублировать ветку", action: () => {
+            if (rootNode) return;
+            const [nextDoc, duplicateId] = duplicateNode(doc, id);
+            apply(() => nextDoc);
+            setSelected(duplicateId);
+          }, shortcut: "Ctrl+D", disabled: rootNode },
+          { label: "Копировать ветку", action: () => doCopy(false, id), shortcut: "Ctrl+C" },
+          { label: "Вырезать ветку", action: () => doCopy(true, id), shortcut: "Ctrl+X", disabled: rootNode },
+          { label: "Вставить как дочерние узлы", action: () => void pasteFromClipboard(id), shortcut: "Ctrl+V" },
+          { separator: true },
+          { label: "Переместить выше", action: () => reorder(-1, id), disabled: rootNode || siblingIndex <= 0 },
+          { label: "Переместить ниже", action: () => reorder(1, id), disabled: rootNode || siblingIndex < 0 || siblingIndex >= siblings.length - 1 },
+          { label: "Вложить в предыдущий узел", action: () => indent(id), disabled: rootNode || siblingIndex <= 0 },
+          { label: "Вынести на уровень выше", action: () => outdent(id), disabled: rootNode || !node.parent || !doc.nodes[node.parent]?.parent },
+          { separator: true },
+          { label: "Удалить ветку", action: () => removeNode(id), shortcut: "Del", disabled: rootNode },
+        ],
+      },
+      {
+        label: "Цвет и свойства",
+        children: [
+          { label: "Без цвета", action: () => setColor(undefined, id) },
+          ...COLORS.map((color) => ({ label: `Цвет: ${color.name}`, action: () => setColor(color.value, id) })),
+          ...(node.parent === doc.root && doc.layout === "both" ? [
+            { separator: true } as ContextMenuEntry,
+            { label: "Ветка слева", action: () => apply((d) => updateNode(d, id, { side: "l" })) } as ContextMenuEntry,
+            { label: "Ветка справа", action: () => apply((d) => updateNode(d, id, { side: "r" })) } as ContextMenuEntry,
+          ] : []),
+          { separator: true },
+          { label: "Открыть свойства и заметку", action: () => openInspectorFor(id), shortcut: "Ctrl+I" },
+        ],
+      },
+    ] : [
+      { label: "Добавить главную ветвь", action: () => addChildAndEdit(doc.root), shortcut: "Tab" },
+      ...(contextMenu.target.kind === "canvas" ? [
+        { label: "Вставить как главные ветви", action: () => void pasteFromClipboard(doc.root), shortcut: "Ctrl+V" } satisfies ContextMenuEntry,
+      ] : []),
+    ];
+
+    return [
+      ...nodeItems,
+      { label: "Поиск по карте", action: openSearch, shortcut: "Ctrl+F" },
+      { label: "Навигация и вид", children: [
+        { label: "Вписать карту в экран", action: () => canvasApi.current?.fit(), shortcut: "Ctrl+0" },
+        { label: "Увеличить масштаб", action: () => canvasApi.current?.zoomBy(1.25), shortcut: "Ctrl++" },
+        { label: "Уменьшить масштаб", action: () => canvasApi.current?.zoomBy(1 / 1.25), shortcut: "Ctrl+-" },
+        { separator: true },
+        { label: "Раскладка: две стороны", action: () => apply((d) => ({ ...d, layout: "both" as LayoutMode })) },
+        { label: "Раскладка: только вправо", action: () => apply((d) => ({ ...d, layout: "right" as LayoutMode })) },
+        { separator: true },
+        { label: prefs.sidebar ? "Скрыть панель карт" : "Показать панель карт", action: toggleSidebar, shortcut: "Ctrl+B" },
+        { label: prefs.inspector ? "Закрыть свойства" : "Открыть свойства выбранного узла", action: () => contextNode && !prefs.inspector ? openInspectorFor(id) : toggleInspector(), shortcut: "Ctrl+I" },
+      ] },
+      { label: "История изменений", children: [
+        { label: "Отменить", action: undo, shortcut: "Ctrl+Z", disabled: !state.past.length },
+        { label: "Повторить", action: redo, shortcut: "Ctrl+Shift+Z", disabled: !state.future.length },
+        { label: "Сохранить сейчас", action: () => {
+          const saved = persist(state);
+          setSaveStatus(saved ? "saved" : "error");
+          flash(saved ? "Сохранено" : "Не удалось сохранить");
+        }, shortcut: "Ctrl+S" },
+      ] },
+      { label: "Импорт и экспорт", children: [
+        { label: "Экспорт PNG", action: () => doExport("png", contextMap) },
+        { label: "Экспорт SVG", action: () => doExport("svg", contextMap) },
+        { label: "Экспорт Markdown", action: () => doExport("md", contextMap) },
+        { label: "Экспорт JSON", action: () => doExport("json", contextMap) },
+        { separator: true },
+        { label: "Импортировать файл…", action: () => fileInput.current?.click() },
+        { label: "Новая карта", action: newMap },
+      ] },
+      { label: "Внешний вид и справка", children: [
+        { label: prefs.theme === "dark" ? "Включить светлую тему" : "Включить тёмную тему", action: () => setPrefs((p) => ({ ...p, theme: p.theme === "dark" ? "light" : "dark" })) },
+        { label: "Показать горячие клавиши", action: () => setHelp(true), shortcut: "?" },
+      ] },
+    ];
+  })();
 
   const crumbs = pathTo(doc, selected)
     .map((id) => doc.nodes[id].text.split("\n")[0] || "…")
@@ -543,8 +759,10 @@ export default function App() {
     <div
       className="flex h-full w-full select-none flex-col bg-bg text-fg"
       onMouseDown={(e) => {
-        if (!editRef.current && (e.target as HTMLElement).closest("button")) e.preventDefault();
+        if (e.button === 0 && !editRef.current && (e.target as HTMLElement).closest("button")) e.preventDefault();
       }}
+      onContextMenu={onRootContextMenu}
+      onKeyDown={onRootKeyDown}
     >
       <TopBar
         name={doc.name}
@@ -566,6 +784,7 @@ export default function App() {
         onExport={doExport}
         onImport={() => fileInput.current?.click()}
         onHelp={() => setHelp(true)}
+        onContextActions={(x, y, trigger) => openContextMenu({ kind: "node", id: selected }, x, y, trigger)}
       />
 
       <div className="relative flex min-h-0 flex-1">
@@ -696,6 +915,16 @@ export default function App() {
       </footer>
 
       {help && <HelpModal onClose={() => setHelp(false)} />}
+      {contextMenu && (
+        <ContextMenu
+          key={contextMenu.key}
+          x={contextMenu.x}
+          y={contextMenu.y}
+          label={contextNode?.text.split("\n")[0] || (contextMenu.target.kind === "map" ? contextMap.name : "Действия карты")}
+          items={contextItems}
+          onClose={closeContextMenu}
+        />
+      )}
 
       <input
         ref={fileInput}

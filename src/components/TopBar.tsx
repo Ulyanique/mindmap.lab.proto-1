@@ -4,6 +4,7 @@ import {
   ArrowRight,
   ChevronDown,
   CircleHelp,
+  Ellipsis,
   Maximize,
   Moon,
   PanelLeft,
@@ -39,11 +40,13 @@ interface Props {
   onExport(k: ExportKind): void;
   onImport(): void;
   onHelp(): void;
+  onContextActions(x: number, y: number, trigger: HTMLElement): void;
 }
 
 export default function TopBar(p: Props) {
   const [menu, setMenu] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const actionsRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (!menu) return;
@@ -98,6 +101,19 @@ export default function TopBar(p: Props) {
       <IconBtn title="Повторить (Ctrl+Shift+Z)" disabled={!p.canRedo} onClick={p.onRedo}>
         <Redo2 size={15} />
       </IconBtn>
+      <button
+        ref={actionsRef}
+        type="button"
+        aria-label="Контекстные действия (Shift+F10)"
+        title="Контекстные действия (Shift+F10)"
+        onClick={() => {
+          const rect = actionsRef.current?.getBoundingClientRect();
+          if (rect && actionsRef.current) p.onContextActions(rect.left, rect.bottom, actionsRef.current);
+        }}
+        className="inline-flex h-11 w-11 shrink-0 items-center justify-center text-muted hover:bg-hover hover:text-fg sm:h-7 sm:w-7"
+      >
+        <Ellipsis size={16} />
+      </button>
       <VDivider />
 
       <div className="flex border border-line">

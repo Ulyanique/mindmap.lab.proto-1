@@ -22,6 +22,7 @@ When extending the product, separate domain logic, persistence, interaction stat
 - Run `npm run build`; use `npm run bench:layout` for layout/rendering changes.
 - Keep unit tests deterministic. Performance numbers are diagnostic, not hard CI thresholds.
 - Interactive controls need accessible names, visible focus, keyboard equivalents, and touch-friendly hit areas (aim for at least 44 CSS px on small screens).
+- Context menus should be target-aware (node, map, canvas), omit or disable impossible actions, keep common actions visible, and progressively reveal secondary actions in labeled groups. Preserve right-click, keyboard, and touch-toolbar access.
 - Support mouse, touch, and pen through Pointer Events where possible. Do not make essential actions hover-only.
 - Preserve user zoom/pan when resizing unless the viewport is still in fit mode; avoid surprising state resets.
 - Validate imported and persisted data at trust boundaries. Add migrations when changing durable schemas.

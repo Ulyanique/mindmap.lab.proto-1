@@ -161,6 +161,7 @@ export default function Sidebar(p: Props) {
             {p.docs.map((d) => (
               <li
                 key={d.id}
+                data-map-id={d.id}
                 className="group flex items-center gap-2 border-l-2 border-transparent px-1 hover:bg-hover"
               >
                 <button

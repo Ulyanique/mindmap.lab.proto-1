@@ -11,6 +11,7 @@ This roadmap is directional, not a promise that every feature will ship. The pro
 - [x] Establish mobile panel behavior, touch targets, pinch zoom, and one-finger canvas navigation.
 - [x] Extract pure viewport transforms into a feature module and document the target architecture.
 - [x] Move pointer gesture orchestration into a focused canvas feature hook and cover pan/pinch interactions.
+- [x] Add a contextual command menu with object-aware actions, progressive disclosure, keyboard support, and a mobile entry point.
 - [ ] Continue decomposing the editor shell into feature-owned interaction and presentation modules.
 
 ## Next — editing that feels native on touch devices

@@ -62,3 +62,5 @@ Before adopting this schema, specify cycle policy, multi-parent semantics, delet
 ## Touch and viewport contract
 
 The viewport is a transform over world coordinates. Fit, pointer-centered zoom, and pinch all use pure transform helpers. A resize should refit only while the user remains in fit mode; a manually panned/zoomed view should keep its scale and only keep the selected item reachable. Touch interactions use Pointer Events with large controls, no hover-only actions, and an accessible keyboard route for every core command.
+
+Context commands are composed at the application boundary from the current target (node, map, or canvas). Keep primary actions visible, gate structurally invalid actions, and place less frequent operations in labeled submenus. The same menu must be reachable by pointer, keyboard, and touch-sized toolbar access; it is a discoverability layer over existing commands, not a second source of domain behavior.
