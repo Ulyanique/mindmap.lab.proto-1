@@ -389,6 +389,7 @@ export default function App() {
       const t = e.target as HTMLElement;
       if (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable) return;
       const mod = e.ctrlKey || e.metaKey;
+      if (t.closest("aside [role='treeitem']") && !mod) return;
       if (t.closest("button") && !mod) return;
       if (help || e.isComposing) return;
 
