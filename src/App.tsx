@@ -388,8 +388,9 @@ export default function App() {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
       if (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable) return;
-      if (help || e.isComposing) return;
       const mod = e.ctrlKey || e.metaKey;
+      if (t.closest("button") && !mod) return;
+      if (help || e.isComposing) return;
 
       if (mod) {
         switch (e.code) {

@@ -86,6 +86,12 @@ const NodeView = memo(function NodeView({
   return (
     <div
       data-node={ln.id}
+      role="treeitem"
+      aria-label={ln.lines.join(" ") || "Пустой узел"}
+      aria-level={ln.depth + 1}
+      aria-selected={selected}
+      aria-expanded={ln.hasChildren ? !ln.collapsed : undefined}
+      tabIndex={selected ? 0 : -1}
       className="absolute box-border cursor-default select-none border"
       style={{
         left: ln.x,
@@ -187,6 +193,7 @@ export default function Canvas(props: Props) {
     props;
   const el = useRef<HTMLDivElement>(null);
   const [view, setViewState] = useState<View>({ x: 0, y: 0, k: 1 });
+  const [viewport, setViewport] = useState({ width: 0, height: 0 });
   const viewRef = useRef(view);
   const layoutRef = useRef(layout);
   layoutRef.current = layout;
@@ -212,6 +219,16 @@ export default function Canvas(props: Props) {
     }),
     [],
   );
+
+  useEffect(() => {
+    const container = el.current;
+    if (!container) return;
+    const observer = new ResizeObserver(([entry]) => {
+      setViewport({ width: entry.contentRect.width, height: entry.contentRect.height });
+    });
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, []);
 
   const zoomAt = (factor: number, cx: number, cy: number) => {
     const v = viewRef.current;
@@ -261,6 +278,12 @@ export default function Canvas(props: Props) {
     const n = layout.nodes[selected];
     const c = el.current;
     if (!n || !c) return;
+    const active = document.activeElement;
+    if (active && c.contains(active) && !(active instanceof HTMLTextAreaElement)) {
+      Array.from(c.querySelectorAll<HTMLElement>("[data-node]")).find(
+        (item) => item.dataset.node === selected,
+      )?.focus({ preventScroll: true });
+    }
     const r = c.getBoundingClientRect();
     const v = viewRef.current;
     const m = 56;
@@ -345,6 +368,7 @@ export default function Canvas(props: Props) {
     const c = e.currentTarget as HTMLElement;
     if (nodeEl) {
       const id = nodeEl.dataset.node!;
+      nodeEl.focus({ preventScroll: true });
       props.onSelect(id);
       const { wx, wy } = toWorld(e.clientX, e.clientY);
       const n = layout.nodes[id];
@@ -411,6 +435,36 @@ export default function Canvas(props: Props) {
   const ghostNode = drag ? layout.nodes[drag.id] : null;
   const tgt = drag?.target ? layout.nodes[drag.target.id] : null;
   const gridK = view.k < 0.5 ? view.k * 48 : view.k * 24;
+  const visibleOrder = useMemo(() => {
+    if (layout.order.length < 1200 || !viewport.width || !viewport.height) return layout.order;
+    const overscan = 240 / view.k;
+    const left = -view.x / view.k - overscan;
+    const top = -view.y / view.k - overscan;
+    const right = (viewport.width - view.x) / view.k + overscan;
+    const bottom = (viewport.height - view.y) / view.k + overscan;
+    const visible = layout.order.filter((id) => {
+      const n = layout.nodes[id];
+      return n.x + n.w >= left && n.x <= right && n.y + n.h >= top && n.y <= bottom;
+    });
+    if (selected && !visible.includes(selected)) visible.push(selected);
+    if (drag && !visible.includes(drag.id)) visible.push(drag.id);
+    return visible;
+  }, [layout, selected, drag?.id, view, viewport]);
+  const visibleEdges = useMemo(() => {
+    if (layout.edges.length < 1200 || !viewport.width || !viewport.height) return layout.edges;
+    const overscan = 240 / view.k;
+    const left = -view.x / view.k - overscan;
+    const top = -view.y / view.k - overscan;
+    const right = (viewport.width - view.x) / view.k + overscan;
+    const bottom = (viewport.height - view.y) / view.k + overscan;
+    return layout.edges.filter((edge) => {
+      const edgeLeft = Math.min(edge.sx, edge.mx, edge.ex);
+      const edgeRight = Math.max(edge.sx, edge.mx, edge.ex);
+      const edgeTop = Math.min(edge.sy, edge.ey);
+      const edgeBottom = Math.max(edge.sy, edge.ey);
+      return edgeRight >= left && edgeLeft <= right && edgeBottom >= top && edgeTop <= bottom;
+    });
+  }, [layout, view, viewport]);
 
   return (
     <div className="relative h-full w-full">
@@ -432,6 +486,8 @@ export default function Canvas(props: Props) {
         onDoubleClick={onDoubleClick}
       >
         <div
+          role="tree"
+          aria-label="Интеллект-карта"
           className="absolute left-0 top-0"
           style={{
             transform: `translate(${view.x}px, ${view.y}px) scale(${view.k})`,
@@ -439,12 +495,13 @@ export default function Canvas(props: Props) {
           }}
         >
           <svg
+            aria-hidden="true"
             width={1}
             height={1}
             className="pointer-events-none absolute left-0 top-0"
             style={{ overflow: "visible" }}
           >
-            {layout.edges.map((e) => (
+            {visibleEdges.map((e) => (
               <path
                 key={e.id}
                 d={`M${e.sx} ${e.sy}H${e.mx}V${e.ey}H${e.ex}`}
@@ -457,7 +514,7 @@ export default function Canvas(props: Props) {
             ))}
           </svg>
 
-          {layout.order.map((id) => {
+          {visibleOrder.map((id) => {
             const ln = layout.nodes[id];
             const isEd = editing === id;
             return (
