@@ -893,7 +893,7 @@ export default function App() {
             inspectorOpen={prefs.inspector}
             onAddChild={() => addChildAndEdit(selected)}
             onAddSibling={() => addSiblingAndEdit(selected, true)}
-            onEdit={() => startEdit(selected)}
+            onEdit={() => (edit?.id === selected ? commit("none") : startEdit(selected))}
             onToggle={() => toggleNode(selected)}
             onInspector={toggleInspector}
             onMore={(trigger) => {

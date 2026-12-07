@@ -30,6 +30,15 @@ describe("mobile action bar", () => {
     expect(baseProps.onToggle).toHaveBeenCalledOnce();
   });
 
+  it("offers an explicit finish-editing action instead of disabling the control", () => {
+    const onEdit = vi.fn();
+    render(<MobileActionBar {...baseProps} isEditing onEdit={onEdit} />);
+    const done = screen.getByRole("button", { name: "Завершить редактирование" });
+    expect((done as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(done);
+    expect(onEdit).toHaveBeenCalledOnce();
+  });
+
   it("adds sibling and omits collapse for a leaf branch", () => {
     const onAddSibling = vi.fn();
     render(

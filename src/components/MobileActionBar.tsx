@@ -53,7 +53,7 @@ export default function MobileActionBar({
           <span className="max-w-full truncate text-[10px] leading-3">Соседний</span>
         </button>
       )}
-      <button type="button" aria-label={isEditing ? "Завершите редактирование" : "Редактировать узел"} title="Редактировать узел" className={buttonClass} onClick={onEdit} disabled={isEditing}>
+      <button type="button" aria-label={isEditing ? "Завершить редактирование" : "Редактировать узел"} title={isEditing ? "Завершить редактирование" : "Редактировать узел"} className={buttonClass} onClick={onEdit}>
         <Pencil size={16} />
         <span className="max-w-full truncate text-[10px] leading-3">Правка</span>
       </button>
