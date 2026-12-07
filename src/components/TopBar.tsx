@@ -1,0 +1,180 @@
+import { useEffect, useRef, useState } from "react";
+import {
+  ArrowLeftRight,
+  ArrowRight,
+  ChevronDown,
+  CircleHelp,
+  Maximize,
+  Moon,
+  PanelLeft,
+  PanelRight,
+  Redo2,
+  Search,
+  Sun,
+  Undo2,
+} from "lucide-react";
+import type { LayoutMode } from "../types";
+import { cn } from "../utils/cn";
+import { IconBtn, VDivider } from "./ui";
+
+export type ExportKind = "png" | "svg" | "md" | "json";
+
+interface Props {
+  name: string;
+  onRename(n: string): void;
+  canUndo: boolean;
+  canRedo: boolean;
+  onUndo(): void;
+  onRedo(): void;
+  layout: LayoutMode;
+  onLayout(m: LayoutMode): void;
+  onSearch(): void;
+  onFit(): void;
+  theme: "light" | "dark";
+  onTheme(): void;
+  sidebar: boolean;
+  onSidebar(): void;
+  inspector: boolean;
+  onInspector(): void;
+  onExport(k: ExportKind): void;
+  onImport(): void;
+  onHelp(): void;
+}
+
+export default function TopBar(p: Props) {
+  const [menu, setMenu] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!menu) return;
+    const close = (e: PointerEvent) => {
+      if (!ref.current?.contains(e.target as Node)) setMenu(false);
+    };
+    document.addEventListener("pointerdown", close);
+    return () => document.removeEventListener("pointerdown", close);
+  }, [menu]);
+
+  const items: { label: string; ext: string; kind: ExportKind }[] = [
+    { label: "Изображение", ext: "PNG", kind: "png" },
+    { label: "Вектор", ext: "SVG", kind: "svg" },
+    { label: "Структура", ext: "MD", kind: "md" },
+    { label: "Карта", ext: "JSON", kind: "json" },
+  ];
+
+  return (
+    <header className="flex h-10 shrink-0 items-center gap-0.5 border-b border-line bg-bg px-2">
+      <IconBtn title="Панель карт (Ctrl+B)" active={p.sidebar} onClick={p.onSidebar}>
+        <PanelLeft size={15} />
+      </IconBtn>
+      <VDivider />
+      <div className="mr-2 flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-[0.18em]">
+        <span className="inline-block h-2.5 w-2.5 bg-fg" />
+        <span className="hidden sm:inline">MIND</span>
+      </div>
+      <input
+        value={p.name}
+        onChange={(e) => p.onRename(e.target.value)}
+        onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
+        spellCheck={false}
+        className="h-7 w-40 min-w-0 border border-transparent bg-transparent px-2 text-[13px] outline-none hover:border-line focus:border-fg sm:w-56"
+        aria-label="Название карты"
+      />
+
+      <div className="flex-1" />
+
+      <IconBtn title="Отменить (Ctrl+Z)" disabled={!p.canUndo} onClick={p.onUndo}>
+        <Undo2 size={15} />
+      </IconBtn>
+      <IconBtn title="Повторить (Ctrl+Shift+Z)" disabled={!p.canRedo} onClick={p.onRedo}>
+        <Redo2 size={15} />
+      </IconBtn>
+      <VDivider />
+
+      <div className="flex border border-line">
+        <button
+          title="Две стороны"
+          onClick={() => p.onLayout("both")}
+          className={cn(
+            "inline-flex h-6 w-7 items-center justify-center text-muted hover:text-fg",
+            p.layout === "both" && "bg-fg text-bg hover:text-bg",
+          )}
+        >
+          <ArrowLeftRight size={13} />
+        </button>
+        <button
+          title="Только вправо"
+          onClick={() => p.onLayout("right")}
+          className={cn(
+            "inline-flex h-6 w-7 items-center justify-center border-l border-line text-muted hover:text-fg",
+            p.layout === "right" && "bg-fg text-bg hover:text-bg",
+          )}
+        >
+          <ArrowRight size={13} />
+        </button>
+      </div>
+      <VDivider />
+
+      <IconBtn title="Поиск (Ctrl+F)" onClick={p.onSearch}>
+        <Search size={15} />
+      </IconBtn>
+      <IconBtn title="Вписать в экран (Ctrl+0)" onClick={p.onFit}>
+        <Maximize size={15} />
+      </IconBtn>
+      <VDivider />
+
+      <div ref={ref} className="relative">
+        <button
+          onClick={() => setMenu((m) => !m)}
+          className={cn(
+            "inline-flex h-7 items-center gap-1 px-2 font-mono text-[11px] uppercase tracking-wider text-muted hover:bg-hover hover:text-fg",
+            menu && "bg-hover text-fg",
+          )}
+        >
+          Файл <ChevronDown size={12} />
+        </button>
+        {menu && (
+          <div className="absolute right-0 top-8 z-30 w-52 border border-fg bg-bg py-1">
+            <div className="px-3 pb-1 pt-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-muted">
+              Экспорт
+            </div>
+            {items.map((i) => (
+              <button
+                key={i.kind}
+                onClick={() => {
+                  setMenu(false);
+                  p.onExport(i.kind);
+                }}
+                className="flex w-full items-center justify-between px-3 py-1.5 text-left hover:bg-hover"
+              >
+                <span>{i.label}</span>
+                <span className="font-mono text-[10px] text-muted">.{i.ext.toLowerCase()}</span>
+              </button>
+            ))}
+            <div className="my-1 border-t border-line" />
+            <button
+              onClick={() => {
+                setMenu(false);
+                p.onImport();
+              }}
+              className="flex w-full items-center justify-between px-3 py-1.5 text-left hover:bg-hover"
+            >
+              <span>Импорт файла…</span>
+              <span className="font-mono text-[10px] text-muted">json md txt</span>
+            </button>
+          </div>
+        )}
+      </div>
+
+      <IconBtn title={p.theme === "dark" ? "Светлая тема" : "Тёмная тема"} onClick={p.onTheme}>
+        {p.theme === "dark" ? <Sun size={15} /> : <Moon size={15} />}
+      </IconBtn>
+      <IconBtn title="Справка (?)" onClick={p.onHelp}>
+        <CircleHelp size={15} />
+      </IconBtn>
+      <VDivider />
+      <IconBtn title="Свойства узла (Ctrl+I)" active={p.inspector} onClick={p.onInspector}>
+        <PanelRight size={15} />
+      </IconBtn>
+    </header>
+  );
+}
