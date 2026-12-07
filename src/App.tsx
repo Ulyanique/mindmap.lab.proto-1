@@ -81,7 +81,7 @@ export default function App() {
   const [search, setSearch] = useState({ open: false, q: "", idx: 0 });
   const [help, setHelp] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
-  const [saved, setSaved] = useState(true);
+  const [saveStatus, setSaveStatus] = useState<"saved" | "saving" | "error">("saved");
   const canvasApi = useRef<CanvasApi | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const clip = useRef<{ text: string; tree: TreeData } | null>(null);
@@ -120,12 +120,16 @@ export default function App() {
   // ---------- эффекты ----------
   useEffect(() => {
     document.documentElement.dataset.theme = prefs.theme;
-    localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+    try {
+      localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+    } catch {
+      // Настройки не блокируют работу редактора, если хранилище недоступно.
+    }
   }, [prefs]);
 
   useEffect(() => {
-    setSaved(false);
-    const t = window.setTimeout(() => setSaved(persist(state)), 350);
+    setSaveStatus("saving");
+    const t = window.setTimeout(() => setSaveStatus(persist(state) ? "saved" : "error"), 350);
     return () => window.clearTimeout(t);
   }, [state.docs, state.order, state.activeId]);
 
@@ -415,10 +419,12 @@ export default function App() {
           case "KeyI":
             e.preventDefault();
             return setPrefs((p) => ({ ...p, inspector: !p.inspector }));
-          case "KeyS":
+          case "KeyS": {
             e.preventDefault();
-            persist(state);
-            return flash("Сохранено");
+            const ok = persist(state);
+            setSaveStatus(ok ? "saved" : "error");
+            return flash(ok ? "Сохранено" : "Не удалось сохранить: хранилище недоступно или заполнено");
+          }
           case "Digit0":
           case "Numpad0":
             e.preventDefault();
@@ -651,7 +657,9 @@ export default function App() {
         <span className="hidden shrink-0 lg:inline">
           Tab дочерний · Enter соседний · F2 правка · Space свернуть · ? справка
         </span>
-        <span className="shrink-0">{saved ? "● сохранено" : "○ сохранение…"}</span>
+        <span className={`shrink-0 ${saveStatus === "error" ? "text-red-600" : ""}`}>
+          {saveStatus === "saved" ? "● сохранено" : saveStatus === "error" ? "! ошибка сохранения" : "○ сохранение…"}
+        </span>
       </footer>
 
       {help && <HelpModal onClose={() => setHelp(false)} />}
