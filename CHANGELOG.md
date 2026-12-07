@@ -14,6 +14,7 @@ All notable user-visible changes are recorded here. This project follows [Keep a
 
 ### Changed
 - Project metadata now identifies the pre-1.0 product version and minimum supported Node runtime.
+- The file menu now renders in a viewport-level layer so the scrolling toolbar cannot clip or cover it.
 
 ## [0.1.0] - 2026-12-07
 

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   ArrowLeftRight,
   ArrowRight,
@@ -45,19 +46,23 @@ interface Props {
 
 export default function TopBar(p: Props) {
   const [menu, setMenu] = useState(false);
+  const [menuPosition, setMenuPosition] = useState({ left: 8, top: 48 });
   const ref = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   const actionsRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (!menu) return;
     const close = (e: PointerEvent) => {
-      if (!ref.current?.contains(e.target as Node)) setMenu(false);
+      const target = e.target as Node;
+      if (!ref.current?.contains(target) && !menuRef.current?.contains(target)) setMenu(false);
     };
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       e.preventDefault();
       setMenu(false);
-      ref.current?.querySelector<HTMLButtonElement>("button")?.focus();
+      triggerRef.current?.focus();
     };
     document.addEventListener("pointerdown", close);
     document.addEventListener("keydown", onKeyDown);
@@ -66,6 +71,21 @@ export default function TopBar(p: Props) {
       document.removeEventListener("keydown", onKeyDown);
     };
   }, [menu]);
+
+  const toggleFileMenu = () => {
+    if (menu) {
+      setMenu(false);
+      return;
+    }
+    const rect = triggerRef.current?.getBoundingClientRect();
+    if (rect) {
+      setMenuPosition({
+        left: Math.max(8, Math.min(rect.right - 208, window.innerWidth - 216)),
+        top: Math.max(8, Math.min(rect.bottom + 4, window.innerHeight - 240)),
+      });
+    }
+    setMenu(true);
+  };
 
   const items: { label: string; ext: string; kind: ExportKind }[] = [
     { label: "Изображение", ext: "PNG", kind: "png" },
@@ -150,10 +170,11 @@ export default function TopBar(p: Props) {
 
       <div ref={ref} className="relative">
         <button
+          ref={triggerRef}
           type="button"
           aria-expanded={menu}
           aria-controls={menu ? "file-actions-panel" : undefined}
-          onClick={() => setMenu((m) => !m)}
+          onClick={toggleFileMenu}
           className={cn(
             "inline-flex h-11 items-center gap-1 px-2 font-mono text-[11px] uppercase tracking-wider text-muted hover:bg-hover hover:text-fg sm:h-7",
             menu && "bg-hover text-fg",
@@ -161,12 +182,14 @@ export default function TopBar(p: Props) {
         >
           Файл <ChevronDown size={12} />
         </button>
-        {menu && (
+        {menu && createPortal(
           <div
+            ref={menuRef}
             id="file-actions-panel"
             role="region"
             aria-label="Импорт и экспорт"
-            className="absolute right-0 top-8 z-30 w-52 border border-fg bg-bg py-1 max-sm:fixed max-sm:right-2 max-sm:top-12"
+            className="fixed z-[100] max-h-[calc(100vh-16px)] w-52 overflow-y-auto border border-fg bg-bg py-1 shadow-xl"
+            style={menuPosition}
           >
             <div className="px-3 pb-1 pt-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-muted">
               Экспорт
@@ -195,7 +218,8 @@ export default function TopBar(p: Props) {
               <span>Импорт файла…</span>
               <span className="font-mono text-[10px] text-muted">json md txt</span>
             </button>
-          </div>
+          </div>,
+          document.body,
         )}
       </div>
 
